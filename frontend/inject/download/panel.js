@@ -130,6 +130,33 @@ function DownloaderEntry(props) {
     );
   }
   let mounted = false;
+  /**
+   * 首页可能没有原生 .home-header（或结构变化），此时把下载面板入口固定在页面右上角，
+   * 保证首页始终有与视频详情页一致的下载面板按钮。
+   */
+  function mount_fixed_trigger() {
+    if (mounted || !document.body) {
+      return false;
+    }
+    var $wrap = document.createElement("div");
+    $wrap.className =
+      "download-panel-trigger-container download-panel-trigger-container--fixed";
+    $wrap.setAttribute("data-n", "download-panel-trigger-container-fixed");
+    var $trigger = Icons.download_btn7();
+    document.body.appendChild($wrap);
+    insert_downloader($wrap, $trigger, $wrap.firstChild);
+    mounted = true;
+    WXU.log
+      .Info()
+      .Str("file", "/download/panel.js")
+      .Msg("mounted fixed download panel trigger");
+    return true;
+  }
+  setTimeout(function () {
+    if (!mounted) {
+      mount_fixed_trigger();
+    }
+  }, 3000);
   if (window.location.pathname === "/web/pages/profile") {
     WXU.observe_node({
       selector: ".page-profile",

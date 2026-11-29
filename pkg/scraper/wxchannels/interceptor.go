@@ -110,6 +110,22 @@ func NewInterceptorPlugins(cfg InterceptorConfig, logger *zerolog.Logger) []*ech
 		Match: "channels.weixin.qq.com",
 		OnRequest: func(ctx *echo.Context) {
 			pathname := ctx.Req.URL.Path
+			// 批量下载面板的数据源：返回代理层采集到的视频号列表数据。
+			if pathname == feeds_endpoint {
+				tab_id := ctx.Req.URL.Query().Get("tab")
+				payload, _ := json.Marshal(map[string]any{
+					"tabId":  tab_id,
+					"tabIds": feed_collector.TabIDs(),
+					"count":  feed_collector.Count(),
+					"feeds":  feed_collector.Snapshot(tab_id),
+				})
+				ctx.Mock(http.StatusOK, map[string]string{
+					"Content-Type":                "application/json; charset=utf-8",
+					"Cache-Control":               "no-store",
+					"Access-Control-Allow-Origin": "*",
+				}, string(payload))
+				return
+			}
 			if frontend.MockStaticAsset(pathname, ctx.Req.Header, func(status int, headers map[string]string, body string) {
 				ctx.Mock(status, headers, body)
 			}, frontend.StaticAssetMockOptions{
@@ -128,6 +144,34 @@ func NewInterceptorPlugins(cfg InterceptorConfig, logger *zerolog.Logger) []*ech
 			// /__assets is reserved for scripts and styles served by OnRequest.
 			// Never treat an upstream SPA fallback for an asset as an HTML page.
 			if strings.HasPrefix(pathname, asset_base_url+"/") {
+				return
+			}
+			// 采集视频号列表接口返回的视频，供批量下载面板使用。
+			// 部分接口 Content-Type 不是 application/json，按 cgi 路径一并尝试。
+			if hostname == "channels.weixin.qq.com" &&
+				(strings.Contains(resp_content_type, "application/json") || strings.Contains(pathname, "cgi-bin")) {
+				body, err := ctx.GetResponseBody()
+				trimmed := strings.TrimSpace(body)
+				if err == nil && strings.HasPrefix(trimmed, "{") && strings.Contains(trimmed, "objectDesc") {
+					feeds := collect_feeds_from_json([]byte(trimmed))
+					if len(feeds) > 0 {
+						tab_id := ""
+						if ctx.Req != nil && ctx.Req.Body != nil {
+							if data, read_err := io.ReadAll(io.LimitReader(ctx.Req.Body, 1<<20)); read_err == nil {
+								tab_id = collect_tab_id_from_request(string(data))
+							}
+						}
+						added := feed_collector.Record(feeds, tab_id)
+						logger.Info().
+							Str("file", "pkg/scraper/wxchannels/interceptor.go").
+							Str("pathname", pathname).
+							Str("tab_id", tab_id).
+							Int("feeds", len(feeds)).
+							Int("added", added).
+							Int("total", feed_collector.Count()).
+							Msg("collected channels feeds")
+					}
+				}
 				return
 			}
 			if pathname == "/web/pages/feed" && cfg.DisableLocationToHome && ctx.Res.StatusCode == http.StatusFound {
@@ -241,6 +285,9 @@ func NewInterceptorPlugins(cfg InterceptorConfig, logger *zerolog.Logger) []*ech
 					asset_url(asset_base_url, "/inject/channels.env.js", version_query),
 					asset_url(asset_base_url, "/inject/channels.utils.js", version_query),
 					asset_url(asset_base_url, "/inject/channels.ws.js", version_query),
+					// 批量下载入口在所有视频号页面注入：微信 4.2.1 的首页路径
+					// 可能不是 /web/pages/home，不能只按路径注入。
+					asset_url(asset_base_url, "/inject/channels.batch.js", version_query),
 				)
 				if global_script_asset_path != "" {
 					frontend.AppendScripts(&injected, crossorigin_attr, global_script_asset_path)
