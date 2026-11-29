@@ -124,6 +124,26 @@ body[data-weui-theme=dark] {
   height: 100%;
   stroke-width: 1.5;
 }
+.download-panel-trigger-container--fixed {
+  position: fixed !important;
+  right: 16px;
+  top: 16px;
+  z-index: 2147481000;
+  padding-left: 0;
+}
+.download-panel-trigger-container--fixed .download-panel-trigger {
+  box-sizing: border-box;
+  width: 28px;
+  height: 28px;
+  padding: 4px;
+  border-radius: 6px;
+  color: var(--weui-FG-0, rgba(0, 0, 0, 0.75));
+  background: var(--weui-BG-2, #fff);
+  box-shadow: 0 2px 8px rgba(0, 0, 0, 0.18);
+}
+.download-panel-trigger-container--fixed .download-panel-trigger:hover {
+  background: var(--weui-BG-COLOR-ACTIVE, rgba(0, 0, 0, 0.06));
+}
 .flex {
   display: flex;
 }
@@ -316,6 +336,158 @@ body[data-weui-theme=dark] {
 .wx-file-picker-dialog .wx-file-picker { height: 380px; margin: 0 16px; }
 .wx-file-picker-dialog__footer { display: flex; padding: 12px 16px 14px; }
 .wx-file-picker-dialog__button-group { display: flex; align-items: center; gap: 8px; margin-left: auto; }
+.wx-batch-fab {
+  box-sizing: border-box;
+  position: fixed;
+  right: 16px;
+  bottom: 16px;
+  z-index: 2147482000;
+  display: flex;
+  align-items: center;
+  padding: 4px 6px;
+  border-radius: 8px;
+  background: var(--weui-BG-2, #fff);
+  color: var(--weui-FG-0, rgba(0, 0, 0, 0.85));
+  box-shadow: 0 4px 16px rgba(0, 0, 0, 0.22);
+  pointer-events: auto;
+}
+.wx-batch-fab:hover { background: var(--weui-BG-COLOR-ACTIVE, rgba(0, 0, 0, 0.06)); }
+/* 批量下载按钮：直接复用单个视频下载按钮的 op-item / op-icon / op-text 结构。 */
+.wx-batch-op-btn {
+  display: inline-flex !important;
+  align-items: center;
+  gap: 4px;
+  margin: 0;
+  padding: 4px 6px;
+  border: 0;
+  border-radius: 4px;
+  background: transparent;
+  color: inherit;
+  font-size: 13px;
+  line-height: 18px;
+  white-space: nowrap;
+  cursor: pointer;
+  pointer-events: auto;
+}
+.wx-batch-op-btn:hover { background: rgba(0, 0, 0, 0.06); }
+.wx-batch-op-btn .op-icon {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 18px;
+  height: 18px;
+  background: none !important;
+}
+.wx-batch-op-btn .op-icon svg { width: 18px; height: 18px; }
+.wx-batch-op-btn .op-text { font-size: 13px; line-height: 18px; }
+.wx-batch-inline-btn { margin-left: 8px; }
+.wx-batch-mask {
+  position: fixed;
+  inset: 0;
+  z-index: 2147483000;
+  display: none;
+  align-items: center;
+  justify-content: center;
+  padding: 16px;
+  background: rgba(0, 0, 0, 0.45);
+}
+.wx-batch-mask.is-visible { display: flex; }
+.wx-batch-dialog {
+  box-sizing: border-box;
+  display: flex;
+  flex-direction: column;
+  width: min(720px, calc(100vw - 32px));
+  max-height: min(720px, calc(100vh - 64px));
+  overflow: hidden;
+  background: var(--weui-BG-2);
+  color: var(--weui-FG-0);
+  border-radius: 10px;
+  box-shadow: 0 18px 48px rgba(0, 0, 0, 0.28);
+}
+.wx-batch-header { display: flex; align-items: center; padding: 14px 16px 10px; }
+.wx-batch-title { flex: 1; font-size: 16px; font-weight: 600; }
+.wx-batch-close {
+  border: 0;
+  background: transparent;
+  color: var(--weui-FG-1);
+  cursor: pointer;
+  font-size: 24px;
+  line-height: 24px;
+}
+.wx-batch-toolbar {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 0 16px 10px;
+  color: var(--weui-FG-1);
+  font-size: 12px;
+}
+.wx-batch-select-all-label { display: inline-flex; flex: 0 0 auto; align-items: center; gap: 6px; cursor: pointer; color: var(--weui-FG-0); font-size: 13px; }
+.wx-batch-summary { flex: 1; min-width: 0; }
+.wx-batch-loading { flex: 0 0 auto; color: var(--weui-FG-1); font-size: 12px; }
+.wx-batch-list {
+  flex: 1;
+  min-height: 160px;
+  padding: 0 8px 8px;
+  overflow-y: auto;
+}
+.wx-batch-item {
+  box-sizing: border-box;
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 8px;
+  border-radius: 8px;
+  cursor: pointer;
+}
+.wx-batch-item:hover { background: var(--weui-BG-COLOR-ACTIVE); }
+.wx-batch-checkbox { flex: 0 0 auto; width: 16px; height: 16px; cursor: pointer; }
+.wx-batch-cover {
+  flex: 0 0 auto;
+  width: 96px;
+  height: 54px;
+  border-radius: 6px;
+  object-fit: cover;
+  background: var(--weui-FG-6);
+}
+.wx-batch-cover--empty { display: block; }
+.wx-batch-item-meta { flex: 1; min-width: 0; }
+.wx-batch-item-title {
+  display: -webkit-box;
+  overflow: hidden;
+  color: var(--weui-FG-0);
+  font-size: 14px;
+  line-height: 20px;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+}
+.wx-batch-item-sub { margin-top: 4px; overflow: hidden; color: var(--weui-FG-1); font-size: 12px; line-height: 16px; text-overflow: ellipsis; white-space: nowrap; }
+.wx-batch-empty {
+  display: none;
+  flex: 1;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  min-height: 220px;
+  padding: 24px 16px;
+  color: var(--weui-FG-1);
+  text-align: center;
+}
+.wx-batch-empty-title { color: var(--weui-FG-0); font-size: 15px; font-weight: 600; }
+.wx-batch-empty-desc { font-size: 13px; line-height: 20px; }
+.wx-batch-diag {
+  max-width: 100%;
+  margin-top: 4px;
+  color: var(--weui-FG-1);
+  font-size: 11px;
+  line-height: 16px;
+  text-align: left;
+  white-space: pre-line;
+  word-break: break-all;
+  opacity: 0.75;
+}
+.wx-batch-footer { display: flex; align-items: center; justify-content: flex-end; gap: 8px; padding: 12px 16px 14px; }
 .wx-footer {
   position: fixed;
   right: 0;

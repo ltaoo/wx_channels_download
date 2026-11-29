@@ -61,6 +61,8 @@ func (r *WebsocketRoutes) RegisterRoutes(registrar adapter.RouteRegistrar) {
 	registrar.RegisterGET("/api/channels/shared_feed/profile", r.HandleFetchSharedFeedProfile)
 	registrar.RegisterGET("/api/channels/feed/comment/list", r.HandleFetchFeedCommentList)
 	registrar.RegisterGET("/rss/channels", r.HandleFetchFeedListOfContactRSS)
+	// 批量下载面板的数据源：代理层采集到的视频号列表。
+	registrar.RegisterGET("/api/v1/wxchannels/feeds", r.HandleFetchCollectedFeeds)
 }
 
 func (r *WebsocketRoutes) handle_websocket(ctx *gin.Context) {
@@ -407,6 +409,19 @@ func (r *WebsocketRoutes) HandleDecryptVideo(ctx *gin.Context) {
 	}
 
 	result.Ok(ctx, gin.H{"filepath": filepath})
+}
+
+// HandleFetchCollectedFeeds 返回代理层采集到的视频号列表数据。
+// 通过本地 API 暴露，避免页面域名下的自定义路径被宿主 WebView 拦截。
+func (r *WebsocketRoutes) HandleFetchCollectedFeeds(ctx *gin.Context) {
+	tab_id := ctx.Query("tab")
+	collector := wxchannels.FeedCollectorInstance()
+	result.Ok(ctx, gin.H{
+		"tabId":  tab_id,
+		"tabIds": collector.TabIDs(),
+		"count":  collector.Count(),
+		"feeds":  collector.Snapshot(tab_id),
+	})
 }
 
 func (r *WebsocketRoutes) Stop() {

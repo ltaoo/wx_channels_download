@@ -18,7 +18,7 @@ import (
 	"wx_channel/internal/logtime"
 )
 
-var AppVer = "261123"
+var AppVer = "261129"
 var Mode = "debug"
 
 const default_log_max_bytes = 50 * 1024 * 1024 // 50MB

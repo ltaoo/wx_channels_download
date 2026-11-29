@@ -85,6 +85,39 @@
       // Keep the original functions and their closures. Only observe successful results.
       const handle_data = (result) => result.data;
       const handle_object = (result) => result.data.object;
+      // 列表接口请求参数里的标签页标识，供批量下载面板按 Tab 归类。
+      const tab_id_of = (name, args) => {
+        const ctx = args && args[0];
+        if (!ctx || typeof ctx !== "object") {
+          return "";
+        }
+        if (name === "finderUserPage") {
+          const username = typeof ctx.username === "string" ? ctx.username : "";
+          return username ? "user:" + username : "user";
+        }
+        if (name === "finderLiveUserPage") {
+          const username = typeof ctx.username === "string" ? ctx.username : "";
+          return username ? "live:" + username : "live";
+        }
+        const tag_item = Array.isArray(ctx.tagItem)
+          ? ctx.tagItem[0]
+          : ctx.tagItem;
+        if (
+          tag_item &&
+          typeof tag_item === "object" &&
+          tag_item.id !== undefined &&
+          tag_item.id !== null
+        ) {
+          return String(tag_item.id);
+        }
+        const direct =
+          ctx.tabId !== undefined
+            ? ctx.tabId
+            : ctx.tagId !== undefined
+              ? ctx.tagId
+              : ctx.tab_id;
+        return direct === undefined || direct === null ? "" : String(direct);
+      };
       const events = {
         finderInit: ["channels:Init", handle_data],
         finderGetCommentDetail: ["channels:OnFeedProfileLoaded", handle_object],
@@ -140,7 +173,15 @@
             ...previous,
             async value(...args) {
               const result = await Reflect.apply(original, this, args);
-              WXU.emit(event, extract(result));
+              const value = extract(result);
+              WXU.emit(event, value);
+              if (Array.isArray(value) && value.length > 0) {
+                WXU.emit("channels:FeedsLoaded", {
+                  method: name,
+                  feeds: value,
+                  tabId: tab_id_of(name, args),
+                });
+              }
               return result;
             },
           };

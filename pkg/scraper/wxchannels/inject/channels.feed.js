@@ -53,6 +53,9 @@
    * 在视频详情页底部添加悬浮下载按钮
    */
   function render_footer_tools() {
+    if (document.querySelector(".wx-footer")) {
+      return;
+    }
     const $fixed_footer = document.createElement("div");
     $fixed_footer.className = "wx-footer";
     const $tools = document.createElement("div");
@@ -70,6 +73,9 @@
    * 在首页右侧添加悬浮下载按钮
    */
   function render_sider_tools() {
+    if (document.querySelector(".wx-sider")) {
+      return;
+    }
     const $fixed_sider = document.createElement("div");
     $fixed_sider.className = "wx-sider";
     const $sider_bg = document.createElement("div");
@@ -94,7 +100,7 @@
     // );
     var $operations_parents = [];
     var $op_items = Array.from(
-      document.querySelectorAll(".slides-item .click-box.op-item"),
+      document.querySelectorAll(".slides-item .op-item"),
     );
     // console.log("[feed.js]the op items count", $op_items.length);
     for (let i = 0; i < $op_items.length; i += 1) {
@@ -107,6 +113,10 @@
     // console.log('before insert_download_btn', $operations_parents);
     for (let i = 0; i < $operations_parents.length; i += 1) {
       insert_download_btn($operations_parents[i]);
+    }
+    if ($operations_parents.length === 0) {
+      // 微信 4.2.1 新版详情页可能暂时没有操作栏，先展示兜底按钮。
+      render_footer_tools();
     }
   }
   WXU.observe_node({
@@ -130,19 +140,19 @@
           if (mutation.type !== "childList") return;
           mutation.addedNodes.forEach(function (node) {
             if (node.nodeType !== 1 || !node.matches) return;
-            // .slides-item is reused DOM and won't be added; listen for new .click-box.op-item children instead
-            if (node.matches(".click-box.op-item")) {
-              // console.log("[feed.js]matched .click-box.op-item node");
+            // .slides-item is reused DOM and won't be added; listen for new .op-item children instead
+            if (node.matches(".op-item")) {
+              // console.log("[feed.js]matched .op-item node");
               handle_option(node);
               return;
             }
             if (node.querySelectorAll) {
-              var $opItems = node.querySelectorAll(".click-box.op-item");
+              var $opItems = node.querySelectorAll(".op-item");
               if ($opItems.length > 0) {
                 // console.log(
                 //   "[feed.js]found",
                 //   $opItems.length,
-                //   ".click-box.op-item inside added node",
+                //   ".op-item inside added node",
                 // );
                 $opItems.forEach(function ($opItem) {
                   handle_option($opItem);
