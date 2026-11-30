@@ -2270,6 +2270,7 @@ function DownloadTaskCard(props) {
                 );
               },
               1() {
+                if (!vm$.methods.canShowFile() && !isOpenExternal) return null;
                 return View(
                   {
                     type: "a",

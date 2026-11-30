@@ -17,6 +17,7 @@ function load_model(t, client = {}, use_sdk = false, runtime_config = null) {
     const html = fs.readFileSync(path.join(root, "index.html"), "utf8");
     const config_script = html.match(/<script>\s*(window\.__d_config = [\s\S]*?)<\/script>/)[1];
     vm.runInContext(config_script.replace("__WX_DOWNLOAD_CONFIG_JSON__", JSON.stringify(runtime_config)), context);
+    context.window.config = context.window.__d_config;
   }
   vm.runInContext(fs.readFileSync(path.join(root, "public/timeless/0.33.1/timeless.umd.min.js"), "utf8"), context);
   Object.assign(context, context.Timeless);
@@ -49,7 +50,7 @@ function load_model(t, client = {}, use_sdk = false, runtime_config = null) {
     app,
   });
   t.after(() => model.methods.clean());
-  return { model, downloader, tips, copied, app, Result: context.Timeless.Result };
+  return { model, downloader, tips, copied, app, context, Result: context.Timeless.Result };
 }
 
 test("details expose each original download URL, copy it, and handle missing links", async (t) => {
@@ -175,6 +176,31 @@ test("the management page keeps its task socket on the API origin with remote do
   const { downloader } = load_model(t, {}, true, { remoteServerEnabled: true });
   assert.equal(downloader.websocket_url, "ws://localhost/ws/v1/download_task");
 });
+
+for (const config of [{ serverMode: false }, { serverMode: true }, { serverMode: true, remoteServerEnabled: true }]) {
+  test(`file actions respect the server runtime: ${JSON.stringify(config)}`, async (t) => {
+    const calls = [], links = [], client = {};
+    const { model, downloader, context, Result } = load_model(t, client, true, config);
+    client.post = async (url) => { calls.push(url); return Result.Ok({}); };
+    context.window.open = (url) => links.push(url);
+    const task = downloader.handler.upsert({ id: 1, name: "video.mp4", status: 5, path: "/downloads" });
+    Object.assign(context, {
+      TextButton: (props, children) => ({ props, children }),
+      Show: ({ when, ok }) => when.value ? ok() : null,
+      Match: ({ when, cases }) => cases[when.value](),
+    });
+    vm.runInContext(fs.readFileSync(path.join(__dirname, "../src/pages/downloadv2.components.js"), "utf8")
+      .replace(/^import[\s\S]*?;\n/gm, "").replace(/^export /gm, ""), context);
+    const actions = context.DownloadV2TaskActions({ store: model, task });
+    const open = actions.find((action) => action?.props.attributes.n === "download-task-action-open");
+    assert.equal(Boolean(open), !config.serverMode || !!config.remoteServerEnabled);
+    assert.equal(model.methods.canShowFile(), !config.serverMode);
+    await model.methods.openTask(task);
+    await downloader.open(task);
+    assert.deepEqual(calls, config.serverMode ? [] : ["/api/show_file", "/api/show_file"]);
+    assert.equal(links.length, config.remoteServerEnabled ? 2 : 0);
+  });
+}
 
 test("task actions and socket status updates preserve the page, rows, selection and scroll", async (t) => {
   const { model, downloader, client, Result, assert_stable, tips } = await load_download_page(t);

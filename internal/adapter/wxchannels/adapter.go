@@ -456,6 +456,7 @@ func new_interceptor_config(c *config.Config) wxchannels.InterceptorConfig {
 		GlobalScriptPath:      c.GlobalScriptPath,
 		InjectContentScript:   c.ContentScriptContent,
 		FrontendVariables: map[string]any{
+			"serverMode":                 c.ServerMode,
 			"apiHost":                    config.APIClientHost(api_bind_hostname, api_port),
 			"apiOrigin":                  config.APIClientOrigin(api_protocol, api_bind_hostname, api_port),
 			"apiProtocol":                api_protocol,

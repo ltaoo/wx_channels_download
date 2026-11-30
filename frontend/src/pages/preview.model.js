@@ -1048,7 +1048,9 @@ function PreviewViewModel(props) {
       unmount_text_reader();
       gallery_file_.as(file);
     },
+    canShowFile: () => !window.config.serverMode,
     showFile(file) {
+      if (!methods.canShowFile()) return;
       return window.dl$.requests.file.show.run({
         path: file.local_path,
         name: file.name,

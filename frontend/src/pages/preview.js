@@ -689,7 +689,7 @@ function PreviewGalleryStageView(props) {
             ),
             View({ class: "mt-0-5 overflow-hidden text-preview-muted text-xs text-ellipsis whitespace-nowrap" }, [meta]),
           ]),
-          file.exists
+          file.exists && vm$.methods.canShowFile()
             ? View(
                 {
                   as: "button",

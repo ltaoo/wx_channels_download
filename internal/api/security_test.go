@@ -12,7 +12,6 @@ import (
 	"testing"
 
 	"github.com/gin-gonic/gin"
-	"github.com/rs/zerolog"
 	"github.com/spf13/viper"
 	"wx_channel/internal/config"
 	"wx_channel/internal/database/model"
@@ -125,38 +124,6 @@ func TestHTTPSProxyAuthentication(t *testing.T) {
 		if response.Code != test_case.status {
 			t.Fatalf("origin=%s status=%d want=%d", test_case.origin, response.Code, test_case.status)
 		}
-	}
-}
-
-func TestImageProxyRejectsActiveContent(t *testing.T) {
-	for _, test_case := range []struct {
-		name, content_type, body string
-		status                   int
-	}{
-		{"html", "text/html", "<script>fetch('/api/file')</script>", 502},
-		{"mislabeled html", "image/png", "<script>alert(1)</script>", 502},
-		{"svg", "image/svg+xml", `<svg xmlns="http://www.w3.org/2000/svg"><script>alert(1)</script></svg>`, 502},
-		{"png", "text/html", "\x89PNG\r\n\x1a\nimage data", 200},
-	} {
-		t.Run(test_case.name, func(t *testing.T) {
-			upstream := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
-				w.Header().Set("Content-Type", test_case.content_type)
-				_, _ = w.Write([]byte(test_case.body))
-			}))
-			defer upstream.Close()
-			logger := zerolog.Nop()
-			client := &APIClient{logger: &logger}
-			router := gin.New()
-			router.GET("/imgproxy", client.handle_img_proxy)
-			response := httptest.NewRecorder()
-			router.ServeHTTP(response, httptest.NewRequest(http.MethodGet, "/imgproxy?url="+url.QueryEscape(upstream.URL), nil))
-			if response.Code != test_case.status {
-				t.Fatalf("status=%d: %s", response.Code, response.Body.String())
-			}
-			if test_case.status == 200 && (response.Header().Get("Content-Type") != "image/png" || response.Header().Get("X-Content-Type-Options") != "nosniff") {
-				t.Fatal("unsafe image response headers")
-			}
-		})
 	}
 }
 

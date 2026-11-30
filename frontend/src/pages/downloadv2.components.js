@@ -406,6 +406,7 @@ export function DownloadV2TaskActions(props) {
           });
         },
         1() {
+          if (!vm$.methods.canShowFile() && !is_open_external) return null;
           return DownloadV2TaskActionButton({
             name: "open",
             title: is_open_external ? "打开链接" : "打开文件夹",

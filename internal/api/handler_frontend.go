@@ -67,6 +67,7 @@ func (c *APIClient) render_frontend_html(data []byte) []byte {
 		max_running = 3
 	}
 	frontend_variables := map[string]any{
+		"serverMode":                 c.cfg.Original.ServerMode,
 		"remoteServerEnabled":        c.cfg.Original.GetBool("download.remoteServer.enabled"),
 		"remoteServerOrigin":         fmt.Sprintf("%s://%s:%d", c.cfg.RemoteServerProtocol, c.cfg.RemoteServerHostname, c.cfg.RemoteServerPort),
 		"maxRunning":                 max_running,

@@ -31,6 +31,7 @@ type Config struct {
 	Debug      bool
 	Version    string
 	Mode       string
+	ServerMode bool
 	logger     *zerolog.Logger
 	log_writer *logfile.Writer
 	log_path   string

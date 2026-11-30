@@ -27,3 +27,21 @@ func TestConfiguredAPIURLPreservesEncodedCredentials(t *testing.T) {
 		t.Fatal("configured API address lost the local address or credentials")
 	}
 }
+
+func TestServerCommandSetsRuntimeMode(t *testing.T) {
+	previous_config := Cfg
+	Cfg = &config.Config{}
+	t.Cleanup(func() { Cfg = previous_config })
+	for _, key := range []string{"proxy.skipInstallRootCert", "proxy.enabled", "proxy.system"} {
+		config_key := key
+		previous_value := viper.Get(key)
+		t.Cleanup(func() { viper.Set(config_key, previous_value) })
+	}
+	if Cfg.ServerMode {
+		t.Fatal("normal startup must allow local file actions")
+	}
+	apply_server_config_defaults()
+	if !Cfg.ServerMode {
+		t.Fatal("server startup must identify itself to the frontend")
+	}
+}

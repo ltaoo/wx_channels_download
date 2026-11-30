@@ -813,8 +813,9 @@ function ContentDetailViewModel(props) {
         props.app.openWindow(url);
       }
     },
+    canShowFile: () => !window.config.serverMode,
     showResource(resource) {
-      if (!resource_file_available(resource)) return;
+      if (!methods.canShowFile() || !resource_file_available(resource)) return;
       return window.dl$.requests.file.show.run({
         path: resource_file_path(resource),
         name: first_non_empty(

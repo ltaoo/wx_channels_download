@@ -234,9 +234,6 @@
     "/api/v1/download_task/live/{task_id}/{resource_id}/{asset_name}": {
       "$ref": "./download_task/live.json"
     },
-    "/imgproxy": {
-      "$ref": "./files/imgproxy.json"
-    },
     "/ws/scraper": {
       "$ref": "./scraper/ws.json"
     },

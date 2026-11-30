@@ -1847,6 +1847,7 @@
         url.searchParams.set("id", String(task.state.id.value));
         return global.open(url.href, "_blank", "noopener");
       }
+      if (config.serverMode) return;
       const raw = task.state.raw.value || {};
       // `files` is the canonical REST/WS record and contains Hermes' final
       // output name. `resources` is only a create-response compatibility alias.

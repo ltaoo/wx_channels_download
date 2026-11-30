@@ -774,7 +774,7 @@ function ContentDetailResource(props) {
             ["已删除"],
           )
         : null,
-      !deleted && vm$.methods.resourceFileAvailable(resource)
+      !deleted && vm$.methods.canShowFile() && vm$.methods.resourceFileAvailable(resource)
         ? ContentDetailAction({
             name: "content-detail-show-resource-action",
             icon: "folder-open",

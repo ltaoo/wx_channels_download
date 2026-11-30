@@ -47,10 +47,6 @@ func (c *APIClient) SetupRoutes() {
 	c.engine.POST("/api/show_file", c.handle_show_file)
 	c.engine.GET("/api/file", c.handle_fetch_file)
 	c.engine.POST("/api/v1/fs/list", c.handle_list_files)
-	c.engine.GET("/api/v1/download_task/live/:task_id/:resource_id/:asset_name", c.handle_stream_playback_asset)
-	c.engine.HEAD("/api/v1/download_task/live/:task_id/:resource_id/:asset_name", c.handle_stream_playback_asset)
-	// Media proxies
-	c.engine.GET("/imgproxy", c.handle_img_proxy)
 
 	// c.engine.GET("/migration", c.handle_migration_page)
 	// c.engine.POST("/api/v1/migration/load", c.handle_migration_load)
@@ -85,6 +81,8 @@ func (c *APIClient) SetupRoutes() {
 	c.engine.POST("/api/v1/download_task/check_contents", c.handle_check_download_task_contents)
 	c.engine.GET("/api/v1/download_task/list", c.handle_list_download_task)
 	c.engine.GET("/api/v1/download_task/detail", c.handle_download_task_detail)
+	c.engine.GET("/api/v1/download_task/live/:task_id/:resource_id/:asset_name", c.handle_stream_playback_asset)
+	c.engine.HEAD("/api/v1/download_task/live/:task_id/:resource_id/:asset_name", c.handle_stream_playback_asset)
 	c.engine.POST("/api/v1/third_party_downloader/probe", c.handle_probe_third_party_downloader)
 	c.engine.POST("/api/v1/third_party_downloader/create", c.handle_create_third_party_download)
 	c.engine.POST("/api/v1/third_party_downloader/status", c.handle_third_party_download_status)

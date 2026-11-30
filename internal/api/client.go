@@ -15,7 +15,6 @@ import (
 	"wx_channel/internal/events"
 	"wx_channel/internal/services"
 	"wx_channel/internal/webassets"
-	"wx_channel/pkg/clawreq"
 )
 
 type APIClient struct {
@@ -29,9 +28,6 @@ type APIClient struct {
 	static_assets             *webassets.Registry
 	event_publisher           events.Publisher
 	service_runtime_status    *services.RuntimeStatusService
-
-	claw_client    *clawreq.Client
-	claw_init_once sync.Once
 
 	// Services
 	service_account        *services.AccountService

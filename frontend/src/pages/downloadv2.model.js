@@ -648,6 +648,7 @@ function DownloadV2Model(props = {}) {
   }
 
   function open_task(task) {
+    if (!methods.canShowFile() && !is_download_open_external()) return;
     return run_task_action(task, "open", "打开下载文件失败");
   }
 
@@ -1237,6 +1238,7 @@ function DownloadV2Model(props = {}) {
   function ensure_task_page_for_index() {}
 
   Object.assign(methods, {
+    canShowFile: () => !window.config.serverMode,
     setStatusFilter: set_status_filter,
     changePage: change_page,
     previousPage: previous_page,

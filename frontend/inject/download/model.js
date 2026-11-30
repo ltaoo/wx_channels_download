@@ -8,6 +8,7 @@ var DownloaderOrigin = WXEnv.get("downloaderOrigin");
 var DownloaderWSURL = WXEnv.get("downloaderWSURL");
 var RemoteServerEnabled = WXEnv.get("remoteServerEnabled");
 var InDocker = WXEnv.get("inDocker");
+var ServerMode = WXEnv.get("serverMode");
 var DownloadFilenameTemplate = WXEnv.get("downloadFilenameTemplate");
 
 function is_download_runtime_flag_enabled(value) {
@@ -2039,6 +2040,7 @@ function DownloaderPanelViewModel(props = {}) {
     return r;
   }
   const methods = {
+    canShowFile: () => !is_download_runtime_flag_enabled(ServerMode),
     async setStatusFilter(status) {
       const nextStatus = normalize_download_status_filter(status);
       if (nextStatus === getActiveStatusFilter() && tasks_.value.length > 0) {
@@ -2626,6 +2628,7 @@ function DownloaderPanelViewModel(props = {}) {
         window.open(u);
         return;
       }
+      if (!methods.canShowFile()) return;
       reqs.file.show.run({ path, name: filename, id });
     },
     connect() {
