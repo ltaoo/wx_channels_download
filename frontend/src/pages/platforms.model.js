@@ -81,12 +81,19 @@ export function PlatformsPageModel(props) {
       if (disposed) return;
       if (response.error) throw response.error;
       platforms_.value.forEach((item) => item.button$.destroy());
-      platforms_.as((response.data?.list || []).map((platform) => ({
-        ...platform,
-        favicon: window.PLATFORM_FAVICONS?.[platform.id] || "public/platform-icons.svg#default",
-        capabilities: platform.list ? "详情 / 列表" : "详情",
-        button$: new Timeless.vm.ButtonCore({ variant: "ghost", onClick() { open(platform); } }),
-      })), { reset: true });
+      const platform_names = window.PLATFORM_NAMES || {};
+      platforms_.as((response.data?.list || [])
+        .filter((platform) => Boolean(platform_names[platform.id]))
+        .map((platform) => {
+          const item = {
+            ...platform,
+            name: platform_names[platform.id],
+            favicon: window.PLATFORM_FAVICONS?.[platform.id] || "public/platform-icons.svg#default",
+            capabilities: platform.list ? "详情 / 列表" : "详情",
+          };
+          item.button$ = new Timeless.vm.ButtonCore({ variant: "ghost", onClick() { open(item); } });
+          return item;
+        }), { reset: true });
       if (!selected_.value) {
         const platform = platforms_.value.find((item) => item.id === props.view.query.platform);
         if (platform) open(platform);

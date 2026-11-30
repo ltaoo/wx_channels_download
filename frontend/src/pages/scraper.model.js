@@ -223,7 +223,15 @@ function ScraperPageViewModel(props) {
       state.cache_loading ||
       !String(state.url || "").trim(),
   );
-  const platform_status_items_ = computed(platform_statuses_, (statuses) =>
+  // The unified platform list is window.PLATFORM_NAMES; only platforms listed
+  // there are surfaced by the scraper page.
+  const visible_platform_statuses_ = computed(platform_statuses_, (statuses) => {
+    const items = Array.isArray(statuses) ? statuses : [];
+    return items.filter((status) =>
+      platform_status_order.has(String(status.platform || "")),
+    );
+  });
+  const platform_status_items_ = computed(visible_platform_statuses_, (statuses) =>
     (Array.isArray(statuses) ? statuses : [])
       .slice()
       .sort((left, right) => {
@@ -278,10 +286,10 @@ function ScraperPageViewModel(props) {
       }),
   );
   const platform_status_has_items_ = computed(
-    platform_statuses_,
+    visible_platform_statuses_,
     (statuses) => Array.isArray(statuses) && statuses.length > 0,
   );
-  const platform_status_summary_ = computed(platform_statuses_, (statuses) => {
+  const platform_status_summary_ = computed(visible_platform_statuses_, (statuses) => {
     const items = Array.isArray(statuses) ? statuses : [];
     if (items.length === 0) {
       return "等待状态";
@@ -290,7 +298,7 @@ function ScraperPageViewModel(props) {
     return `${available_count}/${items.length} 可用`;
   });
   const platform_status_trigger_class_ = computed(
-    platform_statuses_,
+    visible_platform_statuses_,
     (statuses) => {
       const items = Array.isArray(statuses) ? statuses : [];
       if (items.length === 0) {

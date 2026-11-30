@@ -4,13 +4,22 @@ const path = require("node:path");
 const vm = require("node:vm");
 const { test } = require("node:test");
 
+test("Tencent Video has only the tencent platform option", () => {
+  const source = fs.readFileSync(path.join(__dirname, "../src/store.js"), "utf8");
+  const context = vm.createContext({ window: {} });
+  vm.runInContext(source.match(/window\.PLATFORM_NAMES = Object\.freeze\([\s\S]*?\);/)[0], context);
+  const options = Object.entries(context.window.PLATFORM_NAMES)
+    .filter(([, label]) => label === "腾讯视频");
+  assert.deepEqual(options, [["tencent", "腾讯视频"]]);
+});
+
 function load_model(t, client, query = {}) {
   const root = path.join(__dirname, "..");
   const context = vm.createContext({
     console, URL, clearTimeout, clearInterval,
     setTimeout(fn, ms) { const timer = setTimeout(fn, ms); timer.unref(); return timer; },
     setInterval(fn, ms) { const timer = setInterval(fn, ms); timer.unref(); return timer; },
-    window: {},
+    window: { PLATFORM_NAMES: Object.freeze({ douyin: "抖音", cctv: "央视网" }) },
   });
   vm.runInContext(fs.readFileSync(path.join(root, "public/timeless/0.33.1/timeless.umd.min.js"), "utf8"), context);
   Object.assign(context, context.Timeless);

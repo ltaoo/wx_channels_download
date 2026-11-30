@@ -5,6 +5,7 @@ import (
 	"os"
 	"testing"
 
+	"wx_channel/internal/adapter"
 	"wx_channel/internal/services"
 )
 
@@ -50,10 +51,29 @@ func TestNewlyEnabledNovelURLsSelectTheirImplementations(t *testing.T) {
 	}{
 		{"https://www.69shuba.com/book/34567.htm", "69shuba"},
 		{"https://fanqienovel.com/page/123456", "fanqienovel"},
+		{"https://v.qq.com/x/cover/abcdefghijk.html", "tencent"},
 	} {
 		resolution, err := services.ResolveScraperPlatform(test_case.url)
 		if err != nil || resolution.Platform != test_case.platform {
 			t.Fatalf("URL %s: resolution=%+v err=%v", test_case.url, resolution, err)
 		}
+	}
+}
+
+func TestTencentPlatformIdentity(t *testing.T) {
+	if adapter.Get("tencent") == nil || adapter.Get("vqq") != nil {
+		t.Fatal("Tencent Video must be registered only as tencent")
+	}
+	var count int
+	for _, platform := range services.ScraperPlatforms() {
+		if platform.Name == "腾讯视频" {
+			count++
+			if platform.ID != "tencent" || platform.Source != "vqq" {
+				t.Fatalf("unexpected Tencent Video identity: %+v", platform)
+			}
+		}
+	}
+	if count != 1 {
+		t.Fatalf("got %d Tencent Video platforms, want 1", count)
 	}
 }

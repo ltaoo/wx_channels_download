@@ -10,7 +10,7 @@ import (
 	"wx_channel/pkg/scraper/vqq"
 )
 
-const PlatformID = "tencent"
+const PlatformID = vqq.PlatformID
 
 type handler struct{ *vod.Handler }
 

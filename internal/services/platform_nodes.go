@@ -43,14 +43,13 @@ var platform_display_names = map[string]string{
 	"mgtv":        "芒果TV",
 	"quark":       "夸克",
 	"ucdrive":     "UC 网盘",
-	"vqq":         "腾讯视频",
+	"tencent":     "腾讯视频",
 	"youku":       "优酷",
 	"singlefile":  "单文件",
 	"webpage":     "网页提取",
 	"69shuba":     "69书吧",
 	"fanqienovel": "番茄小说",
 	"ttk":         "TT看书",
-	"tencent":     "腾讯视频",
 }
 
 func platform_display_name(platform_id string) string {

@@ -139,6 +139,15 @@ func (a *FanqieNovelAdapter) RegisterRuntime(adapter_options *adapter.AdapterOpt
 	a.bus = adapter_options.Bus
 	a.file_cache = file_cache
 	a.runtime_mu.Unlock()
+	if adapter_options.Bus != nil {
+		adapter_options.Bus.Publish(events.PlatformStatusChanged{
+			Platform:  PlatformID,
+			Key:       PlatformID,
+			Name:      "番茄小说",
+			Status:    "available",
+			Available: true,
+		})
+	}
 	return a, nil
 }
 
