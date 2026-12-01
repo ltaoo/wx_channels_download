@@ -1248,7 +1248,27 @@
       throw new TypeError("DownloaderModel requires a client");
     }
 
+    const server_mode_ = ref(null);
     const reqs = {
+      status: new RequestCore(
+        () =>
+          request.get(
+            "/api/status",
+            { download_service_probe: String(Date.now()) },
+            { headers: { Accept: "application/json", "Cache-Control": "no-cache" } },
+          ),
+        {
+          client: http_client,
+          process(result) {
+            server_mode_.as(
+              !result.error && typeof result.data?.server_mode === "boolean"
+                ? result.data.server_mode
+                : null,
+            );
+            return result;
+          },
+        },
+      ),
       download: {
         create: new RequestCore(create_download_task, { client: http_client }),
         list: new RequestCore(list_download_tasks, { client: http_client }),
@@ -1310,6 +1330,7 @@
 
     const state = {
       task_list: task_list_,
+      server_mode: server_mode_,
       tasks: task_list_,
       list_meta: pagination_,
       websocket_connected: websocket_connected_,
@@ -1320,6 +1341,7 @@
     const ui = {};
     const methods = {
       create,
+      loadStatus: () => reqs.status.run(),
       list: refresh,
       refresh,
       loadPage: load_task_page,
@@ -1841,13 +1863,7 @@
       if (!task) {
         throw new Error("Download task is not available");
       }
-      const config = global.__d_config || {};
-      if (config.remoteServerEnabled || config.inDocker) {
-        const url = new URL("/preview", runtime_config_origin());
-        url.searchParams.set("id", String(task.state.id.value));
-        return global.open(url.href, "_blank", "noopener");
-      }
-      if (config.serverMode) return;
+      if (server_mode_.value !== false) return;
       const raw = task.state.raw.value || {};
       // `files` is the canonical REST/WS record and contains Hermes' final
       // output name. `resources` is only a create-response compatibility alias.
@@ -2073,7 +2089,7 @@
             results: [],
           }));
       }
-      ready_promise = Promise.allSettled([refresh(options), connect()]).then(
+      ready_promise = Promise.allSettled([refresh(options), connect(), reqs.status.run()]).then(
         (results) => ({
           tasks: task_list_,
           connected: websocket_connected_.value,
@@ -2088,6 +2104,7 @@
         return;
       }
       destroyed = true;
+      reqs.status.destroy();
       channel$.destroy();
       (task_list_.value || []).forEach((task) => task._dispose());
       tasks_by_id.clear();

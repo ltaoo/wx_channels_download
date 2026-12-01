@@ -16,7 +16,6 @@ import {
   format_download_percent,
   format_download_size,
   format_download_speed,
-  is_download_open_external,
   is_download_waiting_status,
   normalize_download_status,
 } from "./downloadv2.model.js";
@@ -369,7 +368,6 @@ function DownloadV2TaskActionButton(props) {
 export function DownloadV2TaskActions(props) {
   const { store: vm$, task: task$ } = props;
   const state_ = DownloadV2TaskState(task$);
-  const is_open_external = is_download_open_external();
 
   return [
     DownloadV2TaskActionButton({
@@ -406,13 +404,15 @@ export function DownloadV2TaskActions(props) {
           });
         },
         1() {
-          if (!vm$.methods.canShowFile() && !is_open_external) return null;
-          return DownloadV2TaskActionButton({
-            name: "open",
-            title: is_open_external ? "打开链接" : "打开文件夹",
-            onClick() {
-              vm$.methods.openTask(task$);
-            },
+          return Show({
+            when: computed(vm$.state.server_mode, (server_mode) => server_mode === false),
+            ok: () => DownloadV2TaskActionButton({
+              name: "open",
+              title: "打开文件夹",
+              onClick() {
+                return vm$.methods.openTask(task$);
+              },
+            }),
           });
         },
         2() {

@@ -242,6 +242,7 @@ func (c *APIClient) handle_status(ctx *gin.Context) {
 	}
 	data := gin.H{
 		"version":         c.cfg.Version,
+		"server_mode":     c.cfg.Original != nil && c.cfg.Original.ServerMode,
 		"server_statuses": statuses,
 		"api": gin.H{
 			"addr":      api_addr,

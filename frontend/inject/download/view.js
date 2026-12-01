@@ -1886,7 +1886,6 @@ function DownloadTaskCard(props) {
       totalFileSize,
     };
   });
-  const isOpenExternal = is_download_open_external();
   const radius = 22;
   const circumference = 2 * Math.PI * radius;
   const offset = computed(state_, (d) => {
@@ -2270,38 +2269,31 @@ function DownloadTaskCard(props) {
                 );
               },
               1() {
-                if (!vm$.methods.canShowFile() && !isOpenExternal) return null;
-                return View(
-                  {
-                    type: "a",
-                    class: "wx-download-item-open",
-                    style: btnStyle,
-                    onClick() {
-                      vm$.methods.openTask(task_.value);
+                return Show({
+                  when: computed(vm$.state.server_mode, (server_mode) => server_mode === false),
+                  ok: () => View(
+                    {
+                      type: "a",
+                      class: "wx-download-item-open",
+                      attributes: {
+                        n: "download-task-action-open-folder",
+                        title: "打开文件夹",
+                        "aria-label": "打开文件夹",
+                      },
+                      style: btnStyle,
+                      onClick() {
+                        return vm$.methods.openTask(task_.value);
+                      },
                     },
-                  },
-                  [
-                    Show({
-                      when: !!isOpenExternal,
-                      ok() {
-                        return [
-                          Timeless.Icon({
-                            name: "external-link",
-                            size: 20,
-                          }),
-                        ];
-                      },
-                      else() {
-                        return [
-                          Timeless.Icon({
-                            name: "folder",
-                            size: 20,
-                          }),
-                        ];
-                      },
-                    }),
-                  ],
-                );
+                    [
+                      Timeless.Icon({
+                        name: "folder",
+                        size: 20,
+                        attributes: { n: "download-task-action-open-folder-icon" },
+                      }),
+                    ],
+                  ),
+                });
               },
               2() {
                 return View(

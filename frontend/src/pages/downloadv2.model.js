@@ -12,19 +12,6 @@ const DOWNLOAD_SERVER_STATUS_FILTERS = {
   error: "6,7",
 };
 
-function runtime_flag(value) {
-  if (value === true || value === 1) return true;
-  if (typeof value !== "string") return false;
-  return ["1", "true", "yes", "on"].includes(value.trim().toLowerCase());
-}
-
-function is_download_open_external() {
-  return (
-    runtime_flag(window.config.remoteServerEnabled) ||
-    runtime_flag(window.config.inDocker)
-  );
-}
-
 function task_cover_url(raw) {
   const source = raw && typeof raw === "object" ? raw : {};
   return proxy_image_url(
@@ -648,7 +635,7 @@ function DownloadV2Model(props = {}) {
   }
 
   function open_task(task) {
-    if (!methods.canShowFile() && !is_download_open_external()) return;
+    if (!methods.canShowFile()) return;
     return run_task_action(task, "open", "打开下载文件失败");
   }
 
@@ -1238,7 +1225,7 @@ function DownloadV2Model(props = {}) {
   function ensure_task_page_for_index() {}
 
   Object.assign(methods, {
-    canShowFile: () => !window.config.serverMode,
+    canShowFile: () => downloader.server_mode.value === false,
     setStatusFilter: set_status_filter,
     changePage: change_page,
     previousPage: previous_page,
@@ -1284,6 +1271,7 @@ function DownloadV2Model(props = {}) {
   });
 
   const state = {
+    server_mode: downloader.server_mode,
     list: list$,
     tasks: tasks_,
     task_count: task_count_,
@@ -1422,7 +1410,6 @@ export {
   format_download_percent,
   format_download_size,
   format_download_speed,
-  is_download_open_external,
   is_download_waiting_status,
   normalize_download_status,
 };

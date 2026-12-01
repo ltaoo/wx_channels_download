@@ -3,6 +3,7 @@ const fs = require("node:fs");
 const path = require("node:path");
 const vm = require("node:vm");
 const { test } = require("node:test");
+const { parse } = require("espree");
 
 function load_model(t, client = {}, use_sdk = false, runtime_config = null) {
   const root = path.join(__dirname, "..");
@@ -21,7 +22,7 @@ function load_model(t, client = {}, use_sdk = false, runtime_config = null) {
   }
   vm.runInContext(fs.readFileSync(path.join(root, "public/timeless/0.33.1/timeless.umd.min.js"), "utf8"), context);
   Object.assign(context, context.Timeless);
-  let downloader = { refresh: async () => [], get: () => null, task_list: context.refarr([]) };
+  let downloader = { refresh: async () => [], get: () => null, task_list: context.refarr([]), server_mode: context.ref(null) };
   if (use_sdk) {
     context.window.Timeless = context.Timeless;
     context.window.queueMicrotask = queueMicrotask;
@@ -177,10 +178,103 @@ test("the management page keeps its task socket on the API origin with remote do
   assert.equal(downloader.websocket_url, "ws://localhost/ws/v1/download_task");
 });
 
-for (const config of [{ serverMode: false }, { serverMode: true }, { serverMode: true, remoteServerEnabled: true }]) {
+test("file actions stay disabled until status confirms local mode, including errors and missing fields", async (t) => {
+  const client = {}, calls = [];
+  const { model, downloader, Result } = load_model(t, client, true, { serverMode: false });
+  const task = downloader.handler.upsert({ id: 1, name: "video.mp4", status: 5, path: "/downloads" });
+  client.post = async (url) => { calls.push(url); return Result.Ok({}); };
+  assert.equal(downloader.server_mode.value, null);
+  assert.equal(model.methods.canShowFile(), false);
+  await downloader.open(task);
+  assert.deepEqual(calls, []);
+  for (const data of [{ server_mode: false }, { server_mode: true }, {}, { server_mode: "false" }]) {
+    client.get = async () => Result.Ok(data);
+    await downloader.loadStatus();
+    assert.equal(model.methods.canShowFile(), data.server_mode === false);
+  }
+  client.get = async () => Result.Ok({ server_mode: false });
+  await downloader.loadStatus();
+  client.get = async () => Result.Err("offline");
+  const failed = await downloader.loadStatus();
+  assert.ok(failed.error);
+  assert.equal(model.methods.canShowFile(), false);
+  await model.methods.openTask(task);
+  await downloader.open(task);
+  assert.deepEqual(calls, []);
+});
+
+test("the injected folder button calls show_file directly and is hidden in server mode", async (t) => {
+  const root = path.join(__dirname, "../inject/download");
+  const model_source = fs.readFileSync(path.join(root, "model.js"), "utf8");
+  const view_source = fs.readFileSync(path.join(root, "view.js"), "utf8");
+  function extract(source, predicate) {
+    const pending = [parse(source, { ecmaVersion: "latest", range: true })];
+    while (pending.length) {
+      const node = pending.pop();
+      if (!node || typeof node !== "object") continue;
+      if (predicate(node)) return source.slice(...node.range);
+      pending.push(...Object.values(node));
+    }
+    assert.fail("download action source was not found");
+  }
+  const can_show = extract(model_source, (node) => node.type === "Property" && node.key.name === "canShowFile");
+  const open_task = extract(model_source, (node) => node.type === "Property" && node.key.name === "openTask");
+  const show_file = extract(model_source, (node) => node.type === "Property" && node.key.name === "show" && model_source.slice(...node.range).includes('"/api/show_file"'));
+  const open_button = extract(view_source, (node) => node.type === "Property" && node.key.value === 1 && view_source.slice(...node.range).includes('"wx-download-item-open"'));
+  for (const server_mode of [false, true]) {
+    const calls = [], client = {};
+    const { context, downloader, Result } = load_model(t, client, true, { serverMode: !server_mode });
+    client.get = async (url) => {
+      assert.equal(new URL(url, "http://localhost").pathname, "/api/status");
+      return Result.Ok({ server_mode });
+    };
+    await downloader.loadStatus();
+    client.post = async (url, body) => { calls.push({ url, body }); return Result.Ok({}); };
+    Object.assign(context, {
+      server_mode_: downloader.server_mode, RemoteServerEnabled: true, InDocker: true,
+      http_client: client, WXU: { error: assert.fail }, btnStyle: {},
+      task_: { value: { id: 1, path: "/downloads", filename: "video.mp4" } },
+      View: (props, children) => ({ props, children }),
+      Show: ({ when, ok }) => when.value ? ok() : null,
+    });
+    context.window.open = () => assert.fail("folder action must not open a link");
+    context.Timeless.Icon = (props) => ({ props });
+    vm.runInContext(`
+      const reqs = { file: { ${show_file} } };
+      const methods = { ${can_show}, ${open_task} };
+      const vm$ = { methods, state: { server_mode: server_mode_ } };
+      const folder_button = ({ ${open_button} })[1]();
+    `, context);
+    const button = vm.runInContext("folder_button", context);
+    const is_server = server_mode;
+    assert.equal(Boolean(button), !is_server);
+    if (button) {
+      assert.equal(button.props.attributes.title, "打开文件夹");
+      assert.equal(button.children[0].props.name, "folder");
+      await button.props.onClick();
+    } else {
+      await vm.runInContext("methods.openTask(task_.value)", context);
+    }
+    assert.deepEqual(JSON.parse(JSON.stringify(calls)), is_server ? [] : [{
+      url: "/api/show_file", body: { path: "/downloads", name: "video.mp4" },
+    }]);
+  }
+});
+
+for (const config of [false, true].flatMap((serverMode) =>
+  [false, true].flatMap((remoteServerEnabled) =>
+    [false, true].map((inDocker) => ({ serverMode, remoteServerEnabled, inDocker })),
+  ),
+)) {
   test(`file actions respect the server runtime: ${JSON.stringify(config)}`, async (t) => {
     const calls = [], links = [], client = {};
-    const { model, downloader, context, Result } = load_model(t, client, true, config);
+    const { model, downloader, context, Result } = load_model(t, client, true, { ...config, serverMode: !config.serverMode });
+    client.get = async (url) => {
+      assert.equal(new URL(url, "http://localhost").pathname, "/api/status");
+      return Result.Ok({ server_mode: config.serverMode });
+    };
+    assert.equal(model.methods.canShowFile(), false);
+    await downloader.loadStatus();
     client.post = async (url) => { calls.push(url); return Result.Ok({}); };
     context.window.open = (url) => links.push(url);
     const task = downloader.handler.upsert({ id: 1, name: "video.mp4", status: 5, path: "/downloads" });
@@ -193,12 +287,16 @@ for (const config of [{ serverMode: false }, { serverMode: true }, { serverMode:
       .replace(/^import[\s\S]*?;\n/gm, "").replace(/^export /gm, ""), context);
     const actions = context.DownloadV2TaskActions({ store: model, task });
     const open = actions.find((action) => action?.props.attributes.n === "download-task-action-open");
-    assert.equal(Boolean(open), !config.serverMode || !!config.remoteServerEnabled);
+    assert.equal(Boolean(open), !config.serverMode);
+    if (open) {
+      assert.equal(open.props.attributes.title, "打开文件夹");
+      assert.equal(open.props.attributes["aria-label"], "打开文件夹");
+    }
     assert.equal(model.methods.canShowFile(), !config.serverMode);
     await model.methods.openTask(task);
     await downloader.open(task);
     assert.deepEqual(calls, config.serverMode ? [] : ["/api/show_file", "/api/show_file"]);
-    assert.equal(links.length, config.remoteServerEnabled ? 2 : 0);
+    assert.equal(links.length, 0);
   });
 }
 

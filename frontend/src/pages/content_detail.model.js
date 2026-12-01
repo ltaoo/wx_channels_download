@@ -813,7 +813,7 @@ function ContentDetailViewModel(props) {
         props.app.openWindow(url);
       }
     },
-    canShowFile: () => !window.config.serverMode,
+    canShowFile: () => window.dl$.server_mode.value === false,
     showResource(resource) {
       if (!methods.canShowFile() || !resource_file_available(resource)) return;
       return window.dl$.requests.file.show.run({

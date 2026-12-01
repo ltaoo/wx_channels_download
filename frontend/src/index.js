@@ -46,11 +46,13 @@ function ApplicationRootView(props) {
   ]);
 }
 
-function bootstrap() {
+async function bootstrap() {
   var $root = document.querySelector("#root");
   if (!$root) {
     throw new Error("应用无法启动：缺少 App Model 或根节点");
   }
+  const status_result = await window.dl$.loadStatus();
+  if (status_result.error) console.error("获取服务状态失败", status_result.error);
   router$.prepare(window.location);
   app$.start({
     width: window.innerWidth,

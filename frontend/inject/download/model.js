@@ -8,7 +8,6 @@ var DownloaderOrigin = WXEnv.get("downloaderOrigin");
 var DownloaderWSURL = WXEnv.get("downloaderWSURL");
 var RemoteServerEnabled = WXEnv.get("remoteServerEnabled");
 var InDocker = WXEnv.get("inDocker");
-var ServerMode = WXEnv.get("serverMode");
 var DownloadFilenameTemplate = WXEnv.get("downloadFilenameTemplate");
 
 function is_download_runtime_flag_enabled(value) {
@@ -19,13 +18,6 @@ function is_download_runtime_flag_enabled(value) {
     return ["1", "true", "yes", "on"].includes(value.trim().toLowerCase());
   }
   return false;
-}
-
-function is_download_open_external() {
-  return (
-    is_download_runtime_flag_enabled(RemoteServerEnabled) ||
-    is_download_runtime_flag_enabled(InDocker)
-  );
 }
 
 const http_client = new Timeless.kit.HttpClientCore({
@@ -526,16 +518,9 @@ function DownloaderPanelViewModel(props = {}) {
   const sort_by_status = props.sort_by_status === true;
   const initial_status = undefined;
 
+  const server_mode_ = window.dl$.server_mode;
   const reqs = {
-    status: new Timeless.kit.RequestCore(
-      () =>
-        request.get(
-          "/api/status",
-          { download_service_probe: String(Date.now()) },
-          { headers: { Accept: "application/json", "Cache-Control": "no-cache" } },
-        ),
-      { client: http_client },
-    ),
+    status: window.dl$.requests.status,
     task: {
       list: new Timeless.kit.RequestCore(
         (params) => {
@@ -2040,7 +2025,7 @@ function DownloaderPanelViewModel(props = {}) {
     return r;
   }
   const methods = {
-    canShowFile: () => !is_download_runtime_flag_enabled(ServerMode),
+    canShowFile: () => server_mode_.value === false,
     async setStatusFilter(status) {
       const nextStatus = normalize_download_status_filter(status);
       if (nextStatus === getActiveStatusFilter() && tasks_.value.length > 0) {
@@ -2623,13 +2608,8 @@ function DownloaderPanelViewModel(props = {}) {
         WXU.error({ source: "model.js:2011", msg: "task id is empty" });
         return;
       }
-      if (is_download_open_external()) {
-        var u = APIOrigin + "/preview?id=" + id;
-        window.open(u);
-        return;
-      }
       if (!methods.canShowFile()) return;
-      reqs.file.show.run({ path, name: filename, id });
+      return reqs.file.show.run({ path, name: filename, id });
     },
     connect() {
       if (
@@ -3591,6 +3571,7 @@ function DownloaderPanelViewModel(props = {}) {
       tasks: tasks_,
       /** Total number of download tasks */
       task_count: task_count_,
+      server_mode: server_mode_,
       list_render_enabled: list_render_enabled_,
       delete_task: delete_task_,
       delete_task_ids: delete_task_ids_,
