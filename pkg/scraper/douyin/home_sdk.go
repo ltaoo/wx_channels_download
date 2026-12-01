@@ -29,6 +29,9 @@ var douyin_home_bdms_urls = []string{
 
 const douyin_home_security_sdk_url = "https://lf-security.bytegoofy.com/obj/security-secsdk/runtime_bundler_34.js"
 
+// Goja interprets the SDK; slower CPUs need more time than a browser's JIT.
+const douyin_home_sign_timeout = 30 * time.Second
+
 var douyin_home_sdk_cache struct {
 	sync.Mutex
 	sources []string
@@ -116,23 +119,25 @@ func sign_home_request(request_url string, cookie_header string, sources []strin
 	}
 	vm := goja.New()
 	vm.SetMaxCallStackSize(1024)
+	started_at := time.Now()
+	_ = vm.Set("__sdk_performance_now", func() float64 { return float64(time.Since(started_at)) / float64(time.Millisecond) })
 	_ = vm.Set("__sdk_request", string(input))
 	_ = vm.Set("__bdms_source", sources[0])
 	_ = vm.Set("__security_source", sources[1])
-	timer := time.AfterFunc(10*time.Second, func() { vm.Interrupt("SDK timeout") })
+	timer := time.AfterFunc(douyin_home_sign_timeout, func() { vm.Interrupt("SDK timeout") })
 	defer timer.Stop()
 	output, err := vm.RunScript("douyin-home-sdk.js", douyin_home_sdk_environment)
 	if err != nil {
 		phase := "environment"
 		if value := vm.Get("__sdk_phase"); value != nil {
 			switch value.String() {
-			case "bdms_load", "bdms_sign", "security_load", "security_sign":
+			case "bdms_load", "bdms_init", "bdms_sign", "security_load", "security_sign":
 				phase = value.String()
 			}
 		}
 		var interrupted *goja.InterruptedError
 		if errors.As(err, &interrupted) {
-			return nil, fmt.Errorf("douyin home SDK: %s 签名执行超时（10 秒）", phase)
+			return nil, fmt.Errorf("douyin home SDK: %s 签名执行超时（%d 秒）", phase, douyin_home_sign_timeout/time.Second)
 		}
 		// SDK exception messages may include cookies; expose only phase and source position.
 		var exception *goja.Exception

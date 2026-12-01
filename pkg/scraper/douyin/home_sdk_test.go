@@ -70,6 +70,35 @@ func TestHomeSigning(t *testing.T) {
 	}
 }
 
+func TestHomeSigningInitializationClocksAdvance(t *testing.T) {
+	clock_check := `
+var wall_start = new Date().getTime(), date_start = Date.now(), performance_start = performance.now();
+while (new Date().getTime() - wall_start < 5) {}
+if (Date.now() <= date_start || performance.now() <= performance_start) throw new Error('SDK clocks must advance');
+`
+	bdms := strings.Replace(test_home_bdms, "init:function(){", "init:function(){"+clock_check, 1)
+	if _, err := sign_home_request(douyin_home_api_url, "UIFID=fixture", []string{bdms, test_home_security}); err != nil {
+		t.Fatal(err)
+	}
+}
+
+func TestHomeSigningKeepsSDKTimestampConsistent(t *testing.T) {
+	bdms := `var sdk_clock=1700000000123; Date.now=function(){return sdk_clock;};` +
+		strings.Replace(test_home_bdms, "init:function(){", "init:function(){sdk_clock+=2500;", 1)
+	security := strings.Replace(test_home_security, "String(signing_time)", "String(Math.floor(Date.now()/1000))", 1)
+	signed, err := sign_home_request(douyin_home_api_url, "UIFID=fixture", []string{bdms, security})
+	if err != nil {
+		t.Fatal(err)
+	}
+	req, err := http.NewRequest(http.MethodGet, signed.URL, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if req.URL.Query().Get("timestamp") != signed.Headers["x-secsdk-web-expire"] {
+		t.Fatal("slow SDK initialization must not split the request and security signature timestamps")
+	}
+}
+
 func TestHomeSigningFailureReportsStageWithoutCookies(t *testing.T) {
 	for _, test_case := range []struct {
 		bdms     string
@@ -77,7 +106,8 @@ func TestHomeSigningFailureReportsStageWithoutCookies(t *testing.T) {
 		stage    string
 	}{
 		{`throw new Error(document.cookie);`, test_home_security, "bdms_load"},
-		{`var bdms={init:function(){throw new Error(document.cookie);}};`, test_home_security, "bdms_sign"},
+		{`var bdms={init:function(){throw new Error(document.cookie);}};`, test_home_security, "bdms_init"},
+		{`var bdms={init:function(){XMLHttpRequest.prototype.send=function(){throw new Error(document.cookie);};}};`, test_home_security, "bdms_sign"},
 		{test_home_bdms, `throw new Error(document.cookie);`, "security_load"},
 		{test_home_bdms, `function use(){return function(){throw new Error(document.cookie);};}`, "security_sign"},
 	} {

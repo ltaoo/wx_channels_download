@@ -14,7 +14,7 @@ function noop() {}
 var console = { log: noop, warn: noop, error: noop };
 var setTimeout = noop, setInterval = noop, clearTimeout = noop, clearInterval = noop;
 var addEventListener = noop, removeEventListener = noop, requestAnimationFrame = noop;
-var performance = { now: function(){ return 1; }, timing: { navigationStart: Date.now() } };
+var performance = { now: __sdk_performance_now, timing: { navigationStart: Date.now() } };
 var localStorage = { getItem: function(){return null;}, setItem: noop, removeItem: noop };
 var sessionStorage = localStorage, history = { length: 1 };
 function form_encode(value) { return encodeURIComponent(value).replace(/[!'()~]/g,function(c){return '%'+c.charCodeAt(0).toString(16).toUpperCase();}).replace(/%20/g,'+'); }
@@ -73,11 +73,13 @@ var target = new URL(request.url);
 target.searchParams.delete('a_bogus');
 var signing_time = Math.floor(Date.now()/1000);
 target.searchParams.set('timestamp',String(signing_time));
-Date.now = function(){return signing_time*1000;};
 var verify_fp = sdk_cookies.get('s_v_web_id');
 if(verify_fp){target.searchParams.set('verifyFp',verify_fp);target.searchParams.set('fp',verify_fp);}
-__sdk_phase = 'bdms_sign';
+__sdk_phase = 'bdms_init';
 bdms.init({aid:6383,pageId:6241,boe:false,paths:['^/aweme/v1/'],ddrt:8.5,ic:8.5});
+// Initialize with live clocks, then bind both signatures to the request timestamp.
+Date.now = function(){return signing_time*1000;};
+__sdk_phase = 'bdms_sign';
 var xhr=new XMLHttpRequest();
 xhr.open('GET',target.href,true);
 xhr.send();
