@@ -1,4 +1,4 @@
-import { ErrorMessage, ListState, list_scroll_props } from "@/dmui.js";
+import { ErrorMessage, ListState, list_scroll_props, Field, FieldLabel, FieldContent, FieldPrefix, FieldInput, FieldHelp } from "@/dmui.js";
 import {
   automation_pipeline_href,
   calculate_flow_minimap_geometry,
@@ -64,11 +64,32 @@ export function automation_status_badge(value, label) {
   );
 }
 
+export function AutomationConfigField(props, children = []) {
+  const { name, label, inheritance, group, multiline, help, required, render_inherited_extra } = props;
+  return Field({ attributes: {
+    n: `${name}-field`, ...(group ? { role: "group", "aria-labelledby": `${name}-label` } : {}),
+  } }, [
+    FieldLabel({ group, attributes: { n: `${name}-label`, id: `${name}-label`, ...(group ? {} : { for: name }) } }, [`${label}${required ? " *" : ""}`]),
+    FieldContent({ attributes: { n: `${name}-controls` } }, [
+      inheritance ? FieldPrefix({ attributes: { n: `${name}-prefix` } }, [
+        Checkbox({ store: inheritance.inherit$, attributes: { n: `${name}-inherit`, id: `${name}-inherit`, "aria-label": `${label} 继承流程配置`, title: "取消勾选后可为当前实例修改配置" } }),
+      ]) : null,
+      FieldInput({ attributes: { n: `${name}-value` } }, [
+        View({ style: inheritance ? computed(inheritance.inherited, (value) => ({ visibility: value ? "hidden" : "visible" })) : {}, attributes: { n: `${name}-editor` } }, children),
+        inheritance ? Show({ when: inheritance.inherited, ok: () => View({ class: `dm-form-field-inherited-value${multiline ? " dm-form-field-inherited-value--code" : ""}`, attributes: { n: `${name}-inherited-value` } }, [
+          View({ class: "dm-form-field-inherited-text", attributes: { n: `${name}-inherited-text`, title: inheritance.text } }, [inheritance.text]),
+          render_inherited_extra ? render_inherited_extra() : null,
+        ].filter(Boolean)) }) : null,
+      ].filter(Boolean)),
+      help ? FieldHelp({ attributes: { n: `${name}-help`, id: `${name}-help` } }, [help]) : null,
+    ].filter(Boolean)),
+  ].filter(Boolean));
+}
+
 function AutomationScheduleFields(trigger, prefix) {
   const form = trigger.schedule_form;
-  const field = (label, store, name, kind = "input") => View({ class: "grid gap-1 min-w-0", attributes: { n: `${prefix}-${name}-field` } }, [
-    View({ as: "label", attributes: { n: `${prefix}-${name}-label`, for: `${prefix}-${name}` } }, [label]),
-    (kind === "select" ? Select : kind === "textarea" ? Textarea : Input)({ store, attributes: { n: `${prefix}-${name}`, id: `${prefix}-${name}`, "aria-label": label } }),
+  const field = (label, store, name, kind = "input", help) => AutomationConfigField({ name: `${prefix}-${name}`, label, help }, [
+    (kind === "select" ? Select : kind === "textarea" ? Textarea : Input)({ store, attributes: { n: `${prefix}-${name}`, id: `${prefix}-${name}`, "aria-label": label, ...(help ? { "aria-describedby": `${prefix}-${name}-help` } : {}) } }),
   ]);
   const when = (modes, render) => Show({ when: computed(form.mode, (mode) => modes.includes(mode)), ok: render });
   return View({ class: "grid gap-2 min-w-0", attributes: { n: `${prefix}-schedule-fields` } }, [
@@ -79,8 +100,7 @@ function AutomationScheduleFields(trigger, prefix) {
       field("星期（0 为周日，逗号分隔）", form.days, "days"),
     ])),
     when(["windows"], () => View({ class: "grid gap-2", attributes: { n: `${prefix}-windows-fields` } }, [
-      field("时段（每行：星期 开始-结束 间隔分钟）", form.windows, "windows", "textarea"),
-      View({ class: "text-color-text-secondary text-caption", attributes: { n: `${prefix}-windows-help` } }, ["例如 1,2,3,4,5 08:00-18:00 10。支持跨午夜，最多 8 段且不能重叠。"]),
+      field("时段（每行：星期 开始-结束 间隔分钟）", form.windows, "windows", "textarea", "例如 1,2,3,4,5 08:00-18:00 10。支持跨午夜，最多 8 段且不能重叠。"),
       field("时段外间隔（分钟，0 表示不执行）", form.outside_interval, "outside-interval"),
     ])),
     when(["cron"], () => field("Cron（五段表达式或 @daily、@every 1h）", trigger.input_cron$, "cron")),
@@ -110,24 +130,14 @@ export function AutomationStartTriggers(props) {
       render(value) {
         const trigger = value && value.value !== undefined ? value.value : value;
         const prefix = `automation-trigger-${trigger.uid}`;
-        const field = (label, store, name, kind = "input", key = name) => {
+        const field = (label, store, name, kind = "input", key = name, help) => {
           const inheritance = trigger.inheritance?.[key];
           const control = kind === "schedule" ? AutomationScheduleFields(trigger, prefix) : (kind === "checkbox" ? Checkbox : kind === "textarea" ? Textarea : Input)({ store, attributes: {
             id: `${prefix}-${name}`, n: `${prefix}-${name}`, "aria-label": label,
+            ...(help ? { "aria-describedby": `${prefix}-${name}-help` } : {}),
             ...(kind === "textarea" ? { rows: "4", spellcheck: "false" } : {}),
           } });
-          return View({ class: "min-w-0 flex flex-col gap-1", attributes: { n: `${prefix}-${name}-field` } }, [
-            View({ as: kind === "schedule" ? "div" : "label", class: "text-color-text-secondary text-xs font-semibold", attributes: { n: `${prefix}-${name}-label`, ...(kind === "schedule" ? {} : { for: `${prefix}-${name}` }) } }, [label]),
-            View({ class: "flex items-center gap-3 min-w-0", attributes: { n: `${prefix}-${name}-controls` } }, [
-              inheritance ? Checkbox({ store: inheritance.inherit$, class: "flex-none", attributes: { id: `${prefix}-${name}-inherit`, n: `${prefix}-${name}-inherit`, "aria-label": `${label} 继承流程配置` } }) : null,
-              View({ class: "relative flex-1 min-w-0", attributes: { n: `${prefix}-${name}-value` } }, [
-                View({ style: inheritance ? computed(inheritance.inherited, (value) => ({ visibility: value ? "hidden" : "visible" })) : {}, attributes: { n: `${prefix}-${name}-editor` } }, [control]),
-                inheritance ? Show({ when: inheritance.inherited, ok: () => View({ class: `absolute inset-0 flex items-center overflow-hidden text-color-text-secondary leading-base ${kind === "textarea" ? "font-mono text-xs" : "text-base"}`, attributes: { n: `${prefix}-${name}-inherited-value` } }, [
-                  View({ class: "min-w-0 overflow-hidden text-ellipsis whitespace-nowrap", attributes: { n: `${prefix}-${name}-inherited-text`, title: inheritance.text } }, [inheritance.text]),
-                ]) }) : null,
-              ]),
-            ].filter(Boolean)),
-          ].filter(Boolean));
+          return AutomationConfigField({ name: `${prefix}-${name}`, label, inheritance, group: kind === "schedule", multiline: kind === "textarea", help }, [control]);
         };
         return View({ class: plain ? "grid gap-3 min-w-0" : "grid gap-3 min-w-0 border-top-[1px_solid_var(--dm-color-border)] pt-3", attributes: { n: prefix } }, [
           View({ class: "flex flex-wrap items-center gap-2 min-w-0 justify-between", attributes: { n: `${prefix}-header` } }, [
@@ -142,9 +152,8 @@ export function AutomationStartTriggers(props) {
           trigger.type === "Event" ? field("事件 Key", trigger.input_event_key$, "event-key", "input", "event_key") : null,
           trigger.type !== "Cron" ? field("启用触发器", trigger.checkbox_active$, "active", "checkbox") : null,
           field("整体超时（秒，包含人工等待）", trigger.input_timeout$, "timeout", "input", "timeout_sec"),
-          trigger.type === "Webhook" ? View({ class: "min-w-0 text-color-text-secondary text-caption word-break-break-all", attributes: { n: `${prefix}-webhook` } }, [props.defaults ? "每个实例继承后生成各自的 Webhook 地址与令牌。" : (trigger.inheritance ? trigger.binding_id : trigger.id) ? `POST /api/v1/automation/webhook/${trigger.binding_id || trigger.id}；Authorization: Bearer ${trigger.webhook_token || "保存后生成"}` : "保存后生成 Webhook 地址与令牌。事件载荷从 input.event.data 读取，需在流程参数中声明 event。"]): null,
-          field("输入参数 JSON", trigger.input_data$, "data", "textarea", "initial_data"),
-          View({ class: "mt-0-5 text-color-text-secondary text-caption leading-base", attributes: { n: `${prefix}-input-help` } }, ["输入参数作为开始节点的 input；所有触发器共用后续流程。"]),
+          trigger.type === "Webhook" ? FieldHelp({ class: "word-break-break-all", attributes: { n: `${prefix}-webhook` } }, [props.defaults ? "每个实例继承后生成各自的 Webhook 地址与令牌。" : (trigger.inheritance ? trigger.binding_id : trigger.id) ? `POST /api/v1/automation/webhook/${trigger.binding_id || trigger.id}；Authorization: Bearer ${trigger.webhook_token || "保存后生成"}` : "保存后生成 Webhook 地址与令牌。事件载荷从 input.event.data 读取，需在流程参数中声明 event。"]): null,
+          field("输入参数 JSON", trigger.input_data$, "data", "textarea", "initial_data", "输入参数作为开始节点的 input；所有触发器共用后续流程。"),
         ].filter(Boolean));
       },
     }),

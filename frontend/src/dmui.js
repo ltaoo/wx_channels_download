@@ -2769,6 +2769,43 @@ export function Pagination(props = {}) {
   );
 }
 
+function field_part(part, props, children, render = View) {
+  return render({
+    ...props,
+    class: class_names([`dm-form-${part}`, props.class]),
+    attributes: { n: part, ...props.attributes },
+  }, children);
+}
+
+export function Field(props = {}, children = []) {
+  return field_part("field", props, children);
+}
+
+export function FieldLabel(props = {}, children = []) {
+  const { group = false, ...rest } = props;
+  return field_part("field-label", rest, children, group ? View : Runtime.Label);
+}
+
+export function FieldContent(props = {}, children = []) {
+  return field_part("field-content", props, children);
+}
+
+export function FieldPrefix(props = {}, children = []) {
+  return field_part("field-prefix", props, children);
+}
+
+export function FieldInput(props = {}, children = []) {
+  return field_part("field-input", props, children);
+}
+
+export function FieldHelp(props = {}, children = []) {
+  return field_part("field-help", props, children);
+}
+
+export function FieldError(props = {}, children = []) {
+  return field_part("field-error", { ...props, attributes: { role: "alert", ...props.attributes } }, children);
+}
+
 export function Label(props = {}, children = []) {
   return View(
     {

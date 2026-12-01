@@ -1,5 +1,5 @@
 import { AutomationPageViewModel, CONFIG_TRIGGERS_TAB } from "./automation.model.js";
-import { DrawerHeader, DrawerTitle, DrawerDescription, DrawerBody } from "@/dmui.js";
+import { DrawerHeader, DrawerTitle, DrawerDescription, DrawerBody, FieldError } from "@/dmui.js";
 import {
   AutomationDefinitionSkeletonRow,
   AutomationPipelineLink,
@@ -8,6 +8,7 @@ import {
   AutomationRunPipelineDialog,
   AutomationImportPipelineDialog,
   AutomationStartTriggers,
+  AutomationConfigField,
   automation_status_badge,
 } from "./automation.components.js";
 
@@ -446,7 +447,7 @@ function AutomationConfigDialog(props) {
     ]),
     DialogBody({ class: "flex flex-col gap-4" }, [
       Show({ when: vm$.state.config_loading, ok: () => View({ class: "text-color-text-secondary" }, ["正在加载配置…"]) }),
-      Show({ when: computed(vm$.state.config_error, Boolean), ok: () => View({ class: "text-color-danger text-sm", attributes: { role: "alert" } }, [vm$.state.config_error]) }),
+      Show({ when: computed(vm$.state.config_error, Boolean), ok: () => FieldError({ attributes: { n: "automation-config-error" } }, [vm$.state.config_error]) }),
       Show({ when: computed(vm$.state.config_loading, (loading) => !loading), ok: () => View({ class: "flex flex-col gap-4", attributes: { n: "automation-config-content" } }, [
       Tabs({ class: "flex-[0_0_auto] overflow-x-auto", attributes: { n: "automation-config-tabs" } }, [
         For({ each: vm$.state.config_groups, key: "id", render(group_) {
@@ -473,26 +474,18 @@ function AutomationConfigDialog(props) {
             const attributes = { id, n: id, "aria-label": field.label || field.key, "aria-required": String(Boolean(field.required)), "aria-describedby": field.description ? `${id}-help` : undefined };
             const onChange = (event) => field.input$.setValue(String(event.target.value));
             const input = field.type === "boolean"
-              ? Checkbox({ store: field.input$, attributes }, [field.label || field.key])
+              ? Checkbox({ store: field.input$, attributes })
               : field.options && field.options.length
                 ? Select({ store: field.input$, attributes })
               : field.multiline || field.type === "array" || field.type === "object"
                 ? Textarea({ store: field.input$, onChange, class: "font-mono text-xs", attributes: { ...attributes, rows: "4", spellcheck: "false" } })
                 : Input({ store: field.input$, onChange, attributes: { ...attributes, type: field.type === "number" || field.type === "integer" ? "number" : "text", step: field.type === "number" ? "any" : undefined, autocomplete: "off", spellcheck: field.secret ? "false" : undefined } });
-            return View({ class: "min-w-0 flex flex-col gap-1" }, [
-              field.type !== "boolean" ? Label({ class: "text-color-text-secondary text-xs font-semibold", attributes: { for: id } }, [`${field.label || field.key}${field.required ? " *" : ""}`]) : null,
-              View({ class: "flex items-center gap-3 min-w-0", attributes: { n: `${id}-controls` } }, [
-                field.inherit$ ? Checkbox({ store: field.inherit$, class: "flex-none", attributes: { n: `${id}-inherit`, "aria-label": `${field.label || field.key} 继承流程配置` } }, ["继承流程配置"]) : null,
-                View({ class: "relative flex-1 min-w-0", attributes: { n: `${id}-value` } }, [
-                  View({ style: field.inherited ? computed(field.inherited, (inherited) => ({ visibility: inherited ? "hidden" : "visible" })) : {}, attributes: { n: `${id}-editor` } }, [input]),
-                  field.inherited ? Show({ when: field.inherited, ok: () => View({ class: `absolute inset-0 flex items-center overflow-hidden text-color-text-secondary leading-base ${field.multiline || field.type === "array" || field.type === "object" ? "font-mono text-xs" : "text-base"}`, attributes: { n: `${id}-inherited-value` } }, [
-                    View({ class: "min-w-0 overflow-hidden text-ellipsis whitespace-nowrap", attributes: { n: `${id}-inherited-text`, title: field.inherited_text } }, [field.inherited_text]),
-                    field.secret_display ? AutomationSecretPopover({ store: field.secret_display, name: id, label: field.label || field.key }) : null,
-                  ]) }) : null,
-                ]),
-              ].filter(Boolean)),
-              field.description ? View({ class: "text-color-text-secondary text-caption", attributes: { id: `${id}-help` } }, [field.description]) : null,
-            ].filter(Boolean));
+            return AutomationConfigField({
+              name: id, label: field.label || field.key, required: field.required, help: field.description,
+              multiline: field.multiline || field.type === "array" || field.type === "object",
+              inheritance: field.inherit$ ? { inherit$: field.inherit$, inherited: field.inherited, text: field.inherited_text } : null,
+              render_inherited_extra: field.secret_display ? () => AutomationSecretPopover({ store: field.secret_display, name: id, label: field.label || field.key }) : null,
+            }, [input]);
           }),
         ]);
       } })]),
@@ -524,9 +517,10 @@ function AutomationPasteConfigDialog(props) {
       DialogDescription({ attributes: { n: "automation-paste-config-description", id: "automation-paste-config-description" } }, [computed(vm$.state.config_defaults, (defaults) => defaults ? "输入流程默认配置 JSON，保存后供实例继承；未提供的配置项保持原值。" : "输入当前记录的配置 JSON，点击保存后生效。")]),
     ]),
     DialogBody({ attributes: { n: "automation-paste-config-body" } }, [
-      Label({ attributes: { n: "automation-paste-config-label", for: "automation-paste-config-json" } }, ["配置 JSON"]),
-      Textarea({ store: vm$.ui.input_config_json$, class: "font-mono text-sm", onChange(event) { vm$.ui.input_config_json$.setValue(String(event.target.value)); }, attributes: { n: "automation-paste-config-json", id: "automation-paste-config-json", rows: "12", spellcheck: "false", "aria-label": "配置 JSON", "aria-describedby": "automation-paste-config-description" } }),
-      Show({ when: computed(vm$.state.config_error, Boolean), ok: () => View({ class: "text-color-danger text-sm", attributes: { n: "automation-paste-config-error", role: "alert" } }, [vm$.state.config_error]) }),
+      AutomationConfigField({ name: "automation-paste-config-json", label: "配置 JSON" }, [
+        Textarea({ store: vm$.ui.input_config_json$, class: "font-mono text-sm", onChange(event) { vm$.ui.input_config_json$.setValue(String(event.target.value)); }, attributes: { n: "automation-paste-config-json", id: "automation-paste-config-json", rows: "12", spellcheck: "false", "aria-label": "配置 JSON", "aria-describedby": "automation-paste-config-description" } }),
+      ]),
+      Show({ when: computed(vm$.state.config_error, Boolean), ok: () => FieldError({ attributes: { n: "automation-paste-config-error" } }, [vm$.state.config_error]) }),
     ]),
     DialogFooter({ attributes: { n: "automation-paste-config-actions" } }, [
       Button({ store: vm$.ui.btn_config_json_cancel$, attributes: { n: "automation-paste-config-cancel", type: "button" } }, ["取消"]),
