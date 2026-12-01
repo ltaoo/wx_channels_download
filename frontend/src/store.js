@@ -395,6 +395,7 @@ window.PLATFORM_NAMES = Object.freeze({
   kuaishou: "快手",
   xiaohongshu: "小红书",
   instagram: "Instagram",
+  civitai: "Civitai",
   youtube: "YouTube",
   bilibili: "Bilibili",
   youku: "优酷",

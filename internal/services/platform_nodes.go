@@ -32,6 +32,7 @@ var platform_display_names = map[string]string{
 	"youtube":     "YouTube",
 	"x":           "X (Twitter)",
 	"instagram":   "Instagram",
+	"civitai":     "Civitai",
 	"bilibili":    "哔哩哔哩",
 	"xiaohongshu": "小红书",
 	"weibo":       "微博",
