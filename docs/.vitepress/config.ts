@@ -133,6 +133,7 @@ export default defineConfig(async () => {
               items: [
                 { text: "流程示例", link: "/feature/pipelines/" },
                 { text: "创作者视频同步", link: "/feature/pipelines/creator-video-sync" },
+                { text: "Civitai 图片同步", link: "/feature/pipelines/civitai-image-sync" },
                 { text: "创作者直播录制", link: "/feature/pipelines/creator-live-record" },
                 { text: "创作者新视频通知", link: "/feature/pipelines/creator-new-video-notify" },
               ],

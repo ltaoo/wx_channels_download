@@ -1,0 +1,416 @@
+{
+  "id": "01_civitai_creator_image_sync",
+  "name": "定时增量同步 Civitai 模型预览图或用户图片图集",
+  "start_node": "start",
+  "triggers": [
+    {
+      "type": "Cron",
+      "name": "每天 12:00、18:00 同步 Civitai 图片",
+      "cron_expr": "0 12,18 * * *",
+      "enabled": true,
+      "initial_data": {}
+    }
+  ],
+  "context_schema": [],
+  "nodes": {
+    "start": {
+      "id": "start",
+      "type": "StartNode",
+      "name": "开始：每天 12:00、18:00 定时触发",
+      "config": {},
+      "next_node_ids": [
+        "validate"
+      ],
+      "position": {
+        "x": 0,
+        "y": 0
+      }
+    },
+    "validate": {
+      "id": "validate",
+      "type": "JSCodeNode",
+      "name": "校验 Civitai 用户、内容范围和 NSFW 筛选",
+      "config": {
+        "code": "(function () {\nif (typeof config.username !== 'string') throw new Error('必须配置字符串 username');\nvar username = config.username.trim();\nif (/^https:\\/\\//i.test(username)) {\n  var profile = /^https:\\/\\/(?:www\\.)?civitai\\.com\\/user\\/([A-Za-z0-9_.-]{1,64})(?:\\/images)?\\/?(?:[?#].*)?$/i.exec(username);\n  if (!profile) throw new Error('请填写 Civitai 用户名或有效的 HTTPS 主页链接');\n  username = profile[1];\n}\nif (!/^[A-Za-z0-9_.-]{1,64}$/.test(username)) throw new Error('请填写有效的 Civitai 用户名');\nvar scope = config.scope || 'images';\nif (scope !== 'models' && scope !== 'images') throw new Error('scope 必须为 models 或 images');\nif (config.nsfw !== undefined && typeof config.nsfw !== 'boolean') throw new Error('nsfw 必须为布尔值');\nreturn {username: username, scope: scope, profile: 'https://civitai.com/user/' + username + '?nsfw=' + (config.nsfw !== false)};\n})()",
+        "output_key": "creator"
+      },
+      "next_node_ids": [
+        "config"
+      ],
+      "position": {
+        "x": 340,
+        "y": 0
+      },
+      "config_schema": [
+        {
+          "key": "username",
+          "label": "Civitai 用户名",
+          "description": "例如 ruanyi、Lykon 或 https://civitai.com/user/ruanyi/images。",
+          "type": "string",
+          "required": true
+        },
+        {
+          "key": "scope",
+          "label": "同步内容",
+          "type": "string",
+          "required": false,
+          "options": [
+            {
+              "label": "用户图片图集",
+              "value": "images"
+            },
+            {
+              "label": "模型最新版本预览图",
+              "value": "models"
+            }
+          ]
+        },
+        {
+          "key": "nsfw",
+          "label": "包含 NSFW",
+          "description": "默认 true；false 只请求 SFW 内容。",
+          "type": "boolean",
+          "required": false
+        },
+        {
+          "key": "remark",
+          "label": "备注",
+          "type": "string",
+          "required": false
+        }
+      ]
+    },
+    "config": {
+      "id": "config",
+      "type": "SetVariableNode",
+      "name": "配置下载目录与分页上限",
+      "config": {
+        "variables": {
+          "download_dir": "",
+          "max_pages": 1000,
+          "max_posts": 100000,
+          "scan_state": {
+            "cursor": "",
+            "pages": 0,
+            "seen_ids": {},
+            "visited_cursors": [
+              ""
+            ],
+            "checked": 0,
+            "submitted": 0,
+            "skipped": 0
+          }
+        }
+      },
+      "next_node_ids": [
+        "fetch_list"
+      ],
+      "position": {
+        "x": 680,
+        "y": 0
+      }
+    },
+    "fetch_list": {
+      "id": "fetch_list",
+      "type": "CivitaiFetchListNode",
+      "name": "获取当前页 Civitai 创作者帖子",
+      "config": {
+        "profile": "{{output.validate.creator.profile}}",
+        "page": "{{global.scan_state.cursor}}",
+        "scope": "{{output.validate.creator.scope}}",
+        "output_key": "list_response"
+      },
+      "next_node_ids": [
+        "parse_posts"
+      ],
+      "position": {
+        "x": 1020,
+        "y": 0
+      }
+    },
+    "parse_posts": {
+      "id": "parse_posts",
+      "type": "JSCodeNode",
+      "name": "校验当前页帖子并跨页去重",
+      "config": {
+        "code": "(function () {\nvar response = output.fetch_list.list_response;\nif (!response || response.platform !== 'civitai' || response.scope !== output.validate.creator.scope || !Array.isArray(response.list)) throw new Error('Civitai 列表节点未返回有效数据');\nif (typeof response.next_marker !== 'string') throw new Error('Civitai 分页游标必须为字符串');\nif (!(global.max_pages > 0) || Math.floor(global.max_pages) !== global.max_pages || !(global.max_posts > 0) || Math.floor(global.max_posts) !== global.max_posts) throw new Error('max_pages 和 max_posts 必须为正整数');\nvar items = [], seen = JSON.parse(JSON.stringify(global.scan_state.seen_ids));\nfor (var i = 0; i < response.list.length; i++) {\n  var content = response.list[i];\n  if (!content || content.type !== 'album') throw new Error('Civitai 列表内容必须为图集');\n  var oid = content.external_id;\n  if (typeof oid !== 'string' || !/^(version|post|image):[1-9][0-9]*$/.test(oid) || content.platform_id !== 'civitai' || content.id !== 'civitai:' + oid) throw new Error('Civitai 内容 ID 无效');\n  var url = String(content.source_url || content.url || '').trim();\n  if (!/^https:\\/\\/civitai\\.com\\/(models|posts|images)\\/[1-9][0-9]*(?:\\?[^#]*)?$/.test(url)) throw new Error('Civitai 列表缺少有效来源链接');\n  if (Object.prototype.hasOwnProperty.call(seen, oid)) continue;\n  seen[oid] = content.type;\n  items.push({oid: oid, title: String(content.title || ''), type: content.type, url: url});\n}\nif (Object.keys(seen).length > global.max_posts) throw new Error('超过 max_posts，本次同步未完成');\nreturn {seen_ids: seen, next_cursor: response.next_marker, items: items, content_ids: items.map(function (item) { return 'civitai:' + item.oid; })};\n})()",
+        "output_key": "page"
+      },
+      "next_node_ids": [
+        "check_posts"
+      ],
+      "position": {
+        "x": 1360,
+        "y": 0
+      }
+    },
+    "check_posts": {
+      "id": "check_posts",
+      "type": "ServiceNode",
+      "name": "批量检查帖子是否已有下载任务",
+      "config": {
+        "tool_name": "check_download_task_contents",
+        "arguments": {
+          "content_ids": "{{output.parse_posts.page.content_ids}}"
+        },
+        "output_key": "checks",
+        "timeout_seconds": 30
+      },
+      "next_node_ids": [
+        "select_missing"
+      ],
+      "position": {
+        "x": 1700,
+        "y": 0
+      }
+    },
+    "select_missing": {
+      "id": "select_missing",
+      "type": "JSCodeNode",
+      "name": "校验检查结果并筛选缺失帖子",
+      "config": {
+        "code": "(function () {\nvar items = output.parse_posts.page.items;\nvar response = output.check_posts.checks;\nif (!response || !Array.isArray(response.list) || response.total !== items.length || response.list.length !== items.length) throw new Error('批量帖子存在性检查结果不完整');\nvar checks = Object.create(null);\nresponse.list.forEach(function (check) {\n  if (!check || typeof check.content_id !== 'string' || Object.prototype.hasOwnProperty.call(checks, check.content_id) || typeof check.exists !== 'boolean' || typeof check.task_count !== 'number' || !isFinite(check.task_count) || check.task_count < 0 || Math.floor(check.task_count) !== check.task_count || check.exists !== (check.task_count > 0)) throw new Error('批量帖子存在性检查结果无效');\n  checks[check.content_id] = check;\n});\nvar pending = [], skipped = 0;\nfor (var i = 0; i < items.length; i++) {\n  var item = items[i], content_id = 'civitai:' + item.oid;\n  if (!Object.prototype.hasOwnProperty.call(checks, content_id)) throw new Error('批量检查缺少帖子 ' + item.oid);\n  if (checks[content_id].exists) skipped += 1;\n  else pending.push(item);\n}\nreturn {pending: pending, skipped: skipped};\n})()",
+        "output_key": "selection"
+      },
+      "next_node_ids": [
+        "download_missing"
+      ],
+      "position": {
+        "x": 2040,
+        "y": 0
+      }
+    },
+    "download_missing": {
+      "id": "download_missing",
+      "type": "LoopNode",
+      "name": "逐条获取缺失帖子详情并提交下载",
+      "config": {
+        "items": "{{output.select_missing.selection.pending}}",
+        "workflow": {
+          "id": "civitai_creator_post_download",
+          "name": "获取缺失帖子详情并创建 Civitai 下载任务",
+          "start_node": "start",
+          "context_schema": [
+            {
+              "key": "item",
+              "type": "object",
+              "required": true
+            },
+            {
+              "key": "index",
+              "type": "number",
+              "required": true
+            },
+            {
+              "key": "download_dir",
+              "type": "string",
+              "required": true
+            }
+          ],
+          "nodes": {
+            "start": {
+              "id": "start",
+              "type": "StartNode",
+              "name": "开始下载",
+              "config": {},
+              "next_node_ids": [
+                "fetch_detail"
+              ],
+              "position": {
+                "x": 0,
+                "y": 0
+              }
+            },
+            "fetch_detail": {
+              "id": "fetch_detail",
+              "type": "CivitaiFetchDetailNode",
+              "name": "获取 Civitai 模型预览或完整帖子图集",
+              "config": {
+                "url": "{{input.item.url}}",
+                "output_key": "detail_response",
+                "timeout_seconds": 300
+              },
+              "next_node_ids": [
+                "validate_detail"
+              ],
+              "position": {
+                "x": 340,
+                "y": 0
+              }
+            },
+            "validate_detail": {
+              "id": "validate_detail",
+              "type": "JSCodeNode",
+              "name": "校验帖子详情与媒体数据",
+              "config": {
+                "code": "(function () {\nvar detail = output.fetch_detail.detail_response;\nif (!detail || detail.platform !== 'civitai' || !detail.content || detail.content.id !== 'civitai:' + input.item.oid) throw new Error('Civitai 详情与待下载内容不匹配');\nvar result = detail.result;\nif (!result || result.external_id !== input.item.oid || !Array.isArray(result.images) || !result.images.length) throw new Error('Civitai 详情缺少匹配的图片数据');\nreturn result;\n})()",
+                "output_key": "download_content"
+              },
+              "next_node_ids": [
+                "download"
+              ],
+              "position": {
+                "x": 680,
+                "y": 0
+              }
+            },
+            "download": {
+              "id": "download",
+              "type": "ServiceNode",
+              "name": "使用刚获取的完整媒体创建下载任务",
+              "config": {
+                "tool_name": "create_download_task",
+                "arguments": {
+                  "platform": "civitai",
+                  "content": "{{output.validate_detail.download_content}}",
+                  "build_from_fetch": true,
+                  "download_dir": "{{input.download_dir}}",
+                  "config": {
+                    "existing_action": "skip"
+                  }
+                },
+                "output_key": "download_result",
+                "timeout_seconds": 150
+              },
+              "next_node_ids": [
+                "inspect"
+              ],
+              "position": {
+                "x": 1020,
+                "y": 0
+              }
+            },
+            "inspect": {
+              "id": "inspect",
+              "type": "JSCodeNode",
+              "name": "确认下载任务创建结果",
+              "config": {
+                "code": "(function () {\nvar result = output.download.download_result;\nif (!result || (result.created !== true && result.skipped !== true)) throw new Error('下载工具没有返回已创建或已跳过结果');\nreturn {oid: input.item.oid, created: result.created === true, skipped: result.skipped === true};\n})()",
+                "output_key": "download_status"
+              },
+              "next_node_ids": [
+                "end"
+              ],
+              "position": {
+                "x": 1360,
+                "y": 0
+              }
+            },
+            "end": {
+              "id": "end",
+              "type": "EndNode",
+              "name": "下载任务已提交",
+              "config": {},
+              "next_node_ids": [],
+              "position": {
+                "x": 1700,
+                "y": 0
+              }
+            }
+          }
+        },
+        "arguments": {
+          "download_dir": "{{global.download_dir}}"
+        },
+        "max_iterations": 10000,
+        "concurrency": 1,
+        "continue_on_error": false,
+        "output_key": "downloads"
+      },
+      "next_node_ids": [
+        "record_page"
+      ],
+      "position": {
+        "x": 2380,
+        "y": 0
+      }
+    },
+    "record_page": {
+      "id": "record_page",
+      "type": "JSCodeNode",
+      "name": "记录当前页结果并校验下一页游标",
+      "config": {
+        "code": "(function () {\nvar items = output.parse_posts.page.items;\nvar selection = output.select_missing.selection;\nvar results = output.download_missing.downloads;\nif (!Array.isArray(results) || results.length !== selection.pending.length) throw new Error('下载遍历结果不完整');\nvar submitted = 0, skipped = selection.skipped;\nfor (var i = 0; i < results.length; i++) {\n  var result = results[i].output.inspect.download_status;\n  if (result.oid !== selection.pending[i].oid) throw new Error('下载遍历结果与帖子不匹配');\n  if (result.skipped) skipped += 1;\n  else if (result.created) submitted += 1;\n  else throw new Error('下载任务未创建');\n}\nvar state = JSON.parse(JSON.stringify(global.scan_state));\nstate.pages += 1;\nstate.seen_ids = output.parse_posts.page.seen_ids;\nstate.checked += items.length;\nstate.submitted += submitted;\nstate.skipped += skipped;\nstate.cursor = output.parse_posts.page.next_cursor;\nif (state.cursor) {\n  if (state.visited_cursors.indexOf(state.cursor) >= 0) throw new Error('Civitai 分页游标重复，本次同步未完成');\n  if (state.pages >= global.max_pages) throw new Error('达到 max_pages，本次同步未完成');\n  state.visited_cursors.push(state.cursor);\n}\nreturn state;\n})()",
+        "output_key": "page_state"
+      },
+      "next_node_ids": [
+        "store_page"
+      ],
+      "position": {
+        "x": 2720,
+        "y": 0
+      }
+    },
+    "store_page": {
+      "id": "store_page",
+      "type": "SetVariableNode",
+      "name": "保存分页进度",
+      "config": {
+        "variables": {
+          "scan_state": "{{output.record_page.page_state}}"
+        }
+      },
+      "next_node_ids": [
+        "next_page"
+      ],
+      "position": {
+        "x": 3060,
+        "y": 0
+      }
+    },
+    "next_page": {
+      "id": "next_page",
+      "type": "GatewayNode",
+      "name": "有下一页则继续检查",
+      "config": {
+        "gateway_type": "Exclusive",
+        "condition_language": "js",
+        "rules": [
+          {
+            "condition": "global.scan_state.cursor !== ''",
+            "target_id": "fetch_list"
+          },
+          {
+            "condition": "true",
+            "target_id": "finish_summary"
+          }
+        ]
+      },
+      "next_node_ids": [
+        "fetch_list",
+        "finish_summary"
+      ],
+      "position": {
+        "x": 3400,
+        "y": 0
+      }
+    },
+    "finish_summary": {
+      "id": "finish_summary",
+      "type": "JSCodeNode",
+      "name": "全部页面检查完成，汇总结果",
+      "config": {
+        "code": "(function () {\nvar state = global.scan_state, ids = Object.keys(state.seen_ids);\nreturn {platform: 'civitai', username: output.validate.creator.username, scope: output.validate.creator.scope, pages: state.pages, works: ids.length, checked: state.checked, submitted: state.submitted, skipped: state.skipped, stop_reason: 'no_more_pages', note: '已检查全部可访问页面；已有下载任务即跳过；模型只同步最新版本预览图；submitted 表示任务已提交，不表示文件已下载完成'};\n})()",
+        "output_key": "sync_summary"
+      },
+      "next_node_ids": [
+        "finish_end"
+      ],
+      "position": {
+        "x": 3740,
+        "y": 400
+      }
+    },
+    "finish_end": {
+      "id": "finish_end",
+      "type": "EndNode",
+      "name": "本次分页同步结束",
+      "config": {},
+      "next_node_ids": [],
+      "position": {
+        "x": 4080,
+        "y": 400
+      }
+    }
+  }
+}
