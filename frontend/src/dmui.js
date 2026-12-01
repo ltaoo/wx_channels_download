@@ -3597,21 +3597,84 @@ function table_scrollbar_width(element) {
   return Math.max(0, element.offsetWidth - element.clientWidth);
 }
 
-function create_table_scrollbar_model() {
+function table_fixed_offsets(columns, widths) {
+  const offsets = {};
+  let left = 0;
+  let right = 0;
+  columns.forEach((column, index) => {
+    if (column.fixed !== "left") return;
+    offsets[column.name] = left;
+    left += widths[index] || 0;
+  });
+  for (let index = columns.length - 1; index >= 0; index -= 1) {
+    const column = columns[index];
+    if (column.fixed !== "right") continue;
+    offsets[column.name] = right;
+    right += widths[index] || 0;
+  }
+  return offsets;
+}
+
+function table_fixed_cell_style(column, style, offsets) {
+  const base = { ...table_cell_alignment(column.align), ...style };
+  if (column.fixed !== "left" && column.fixed !== "right") return base;
+  return computed(offsets, (value) => ({
+    ...base,
+    [column.fixed]: `${value[column.name] || 0}px`,
+  }));
+}
+
+function table_fixed_cell_class(column) {
+  return column.fixed === "left" || column.fixed === "right"
+    ? `dm-table-cell-fixed dm-table-cell-fixed-${column.fixed}`
+    : "";
+}
+
+function create_table_scrollbar_model(columns = [], selection = false) {
   const width_ = ref(0);
+  const scroll_left_ = ref(0);
+  const shadows_ = ref({ left: false, right: false });
+  const fixed_offsets_ = ref({});
   let element = null;
+  let header_element = null;
+  let header_resize_observer = null;
   let resize_observer = null;
   let mutation_observer = null;
   let frame = 0;
 
   function measure() {
+    if (frame) window.cancelAnimationFrame(frame);
     frame = 0;
     const width = table_scrollbar_width(element);
     if (width_.value !== width) width_.as(width);
+    if (header_element && columns.some((column) => column.fixed)) {
+      const cells = [...header_element.firstElementChild.children];
+      const widths = cells.slice(selection ? 1 : 0)
+        .map((cell) => cell.getBoundingClientRect().width);
+      const offsets = table_fixed_offsets(columns, widths);
+      if (JSON.stringify(offsets) !== JSON.stringify(fixed_offsets_.value)) {
+        fixed_offsets_.as(offsets);
+      }
+    }
+    sync_scroll();
+  }
+
+  function sync_scroll() {
+    const left = Number(element?.scrollLeft) || 0;
+    const max_left = Math.max(0,
+      (Number(element?.scrollWidth) || 0) - (Number(element?.clientWidth) || 0));
+    const shadows = { left: max_left > 1 && left > 1, right: max_left > 1 && max_left - left > 1 };
+    if (shadows.left !== shadows_.value.left || shadows.right !== shadows_.value.right) {
+      shadows_.as(shadows);
+    }
+    scroll_left_.as(left);
+    if (header_element && header_element.scrollLeft !== left) {
+      header_element.scrollLeft = left;
+    }
   }
 
   function schedule_measure() {
-    if (!element || frame) return;
+    if ((!element && !header_element) || frame) return;
     frame = window.requestAnimationFrame(measure);
   }
 
@@ -3620,19 +3683,40 @@ function create_table_scrollbar_model() {
     frame = 0;
     resize_observer?.disconnect();
     mutation_observer?.disconnect();
+    element?.removeEventListener("scroll", sync_scroll);
     resize_observer = null;
     mutation_observer = null;
     element = null;
     if (width_.value !== 0) width_.as(0);
+    sync_scroll();
+  }
+
+  function unmount_header() {
+    header_resize_observer?.disconnect();
+    header_resize_observer = null;
+    header_element = null;
   }
 
   return {
-    state: { width: width_ },
+    state: { width: width_, scrollLeft: scroll_left_, shadows: shadows_, fixedOffsets: fixed_offsets_ },
     methods: {
+      mountHeader(event) {
+        unmount_header();
+        header_element = table_scroll_element(event);
+        if (!header_element) return;
+        header_resize_observer = new ResizeObserver(schedule_measure);
+        header_resize_observer.observe(header_element);
+        for (const cell of header_element.firstElementChild.children) {
+          header_resize_observer.observe(cell);
+        }
+        measure();
+      },
+      unmountHeader: unmount_header,
       mount(event) {
         unmount();
         element = table_scroll_element(event);
         if (!element) return;
+        element.addEventListener("scroll", sync_scroll, { passive: true });
         resize_observer = new ResizeObserver(schedule_measure);
         resize_observer.observe(element);
         mutation_observer = new MutationObserver(schedule_measure);
@@ -3648,7 +3732,11 @@ function create_table_scrollbar_model() {
       unmount,
       destroy() {
         unmount();
+        unmount_header();
         width_.destroy?.();
+        scroll_left_.destroy?.();
+        shadows_.destroy?.();
+        fixed_offsets_.destroy?.();
       },
     },
   };
@@ -3954,11 +4042,9 @@ function TableHeaderCell(props) {
         "dm-table-header-cell",
         props.cellClass,
         column.headerClass,
+        table_fixed_cell_class(column),
       ]),
-      style: {
-        ...table_cell_alignment(column.align),
-        ...(column.headerStyle || {}),
-      },
+      style: table_fixed_cell_style(column, column.headerStyle, props.fixedOffsets),
       attributes: {
         n: `${props.name}-${column.name}-header`,
         role: "columnheader",
@@ -3988,7 +4074,6 @@ function TableScrollbarHeaderCell(props) {
     style: computed(props.width, (width) => ({ width: `${width}px` })),
     attributes: {
       n: `${props.name}-scrollbar-gutter`,
-      role: "columnheader",
       "aria-hidden": "true",
     },
   });
@@ -4000,6 +4085,7 @@ function DataTableHeader(props) {
       name: props.name,
       cellClass: props.headerCellClass,
       column,
+      fixedOffsets: props.scrollbar.state.fixedOffsets,
     }),
   );
   if (props.rowSelection) {
@@ -4010,30 +4096,42 @@ function DataTableHeader(props) {
       }),
     );
   }
-  cells.push(
-    Show({
-      when: props.scrollbar.state.width,
-      ok() {
-        return TableScrollbarHeaderCell({
-          name: props.name,
-          width: props.scrollbar.state.width,
-        });
-      },
-    }),
-  );
   return View(
     {
-      class: static_classes([
-        "dm-grid dm-items-center dm-table-row",
-        "dm-table-header",
-        props.headerClass,
-      ]),
+      class: "dm-table-header-viewport",
       style: computed(props.scrollbar.state.width, (width) =>
         width > 0 ? { "padding-right": `${width}px` } : {},
       ),
-      attributes: { n: `${props.name}-header`, role: "row" },
+      attributes: { n: `${props.name}-header-viewport` },
     },
-    cells,
+    [
+      View(
+        {
+          class: "dm-table-header-scroll",
+          attributes: { n: `${props.name}-header-scroll` },
+          onMounted: props.scrollbar.methods.mountHeader,
+          onUnmounted: props.scrollbar.methods.unmountHeader,
+        },
+        [
+          View({
+            class: static_classes([
+              "dm-grid dm-items-center dm-table-row dm-table-header",
+              props.headerClass,
+            ]),
+            attributes: { n: `${props.name}-header`, role: "row" },
+          }, cells),
+        ],
+      ),
+      Show({
+        when: props.scrollbar.state.width,
+        ok() {
+          return TableScrollbarHeaderCell({
+            name: props.name,
+            width: props.scrollbar.state.width,
+          });
+        },
+      }),
+    ],
   );
 }
 
@@ -4083,11 +4181,10 @@ function TableDataCell(props) {
       class: static_classes([
         "dm-table-cell",
         table_resolve(column.cellClass, props.item, context),
+        table_fixed_cell_class(column),
       ]),
-      style: {
-        ...table_cell_alignment(column.align),
-        ...(table_resolve(column.cellStyle, props.item, context) || {}),
-      },
+      style: table_fixed_cell_style(column,
+        table_resolve(column.cellStyle, props.item, context), props.fixedOffsets),
       attributes: {
         n: `${props.name}-${column.name}-cell`,
         role: "cell",
@@ -4141,6 +4238,7 @@ function TableDataRow(props) {
     TableDataCell({
       name: props.name,
       column,
+      fixedOffsets: props.scrollbar.state.fixedOffsets,
       item,
       itemSource: props.itemSource,
     }),
@@ -4363,10 +4461,14 @@ function TableLoadingOverlay(props) {
 function TablePanel(props, render_list) {
   return View(
     {
-      class: static_classes([
+      class: class_names([
         "dm-min-w-0 dm-flex-col dm-overflow-hidden dm-panel dm-flex dm-table-panel",
         props.border !== false && "dm-table--bordered",
         props.panelClass,
+        computed(props.scrollbar.state.shadows, ({ left, right }) => static_classes([
+          left && "dm-table--shadow-left",
+          right && "dm-table--shadow-right",
+        ])),
       ]),
       style: {
         "--dm-table-columns": table_grid_columns(props),
@@ -4464,7 +4566,7 @@ function TablePagination(props) {
 
 function table_render(props, render_list) {
   const name = props.name || "table";
-  const scrollbar_model = create_table_scrollbar_model();
+  const scrollbar_model = create_table_scrollbar_model(props.columns || [], Boolean(props.rowSelection));
   let scroll_view = null;
   const unlisten_completed = props.list?.state.completed.subscribe({
     onChange() { table_scroll_to_top(scroll_view); },

@@ -215,6 +215,7 @@ function AutomationPipelineList(props) {
         name: "name",
         title: "配置实例",
         width: 240,
+        fixed: "left",
         cellClass: "min-w-0",
         render(pipeline) {
           return [
@@ -317,6 +318,7 @@ function AutomationPipelineList(props) {
         name: "actions",
         title: "操作",
         width: 180,
+        fixed: "right",
         cellClass: "flex flex-nowrap items-center justify-end gap-1-5 max-900:justify-start",
         render(pipeline) {
           return [

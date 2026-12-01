@@ -779,14 +779,13 @@ function LogsPageList(props) {
   const vm$ = props.store;
   return TableWithVirtualList({
     name: "logs-table",
-    containerClass: "group-content-main flex-[1_1_auto] min-w-0 p-4  min-w-0 min-h-0 flex-[1_1_auto] overflow-x-auto overflow-y-hidden",
+    containerClass: "group-content-main flex-[1_1_auto] min-w-0 p-4  min-w-0 min-h-0 flex-[1_1_auto] overflow-hidden",
     containerAttributes: { n: "logs-table-container" },
     panelClass: "min-h-0 flex flex-[1_1_auto] flex-col overflow-hidden max-h-full flex flex-col text-content-text font-mono text-xs",
     panelAttributes: { n: "logs-list-panel" },
     headerClass: "grid items-center sticky top-0 z-raised min-h-control-height-base flex-[0_0_auto] text-content-muted bg-content-panel-soft border-bottom-[var(--dm-border-width)_solid_var(--dm-content-border)] font-sans text-caption font-semibold tracking-[0.06em] text-transform-uppercase",
     headerCellClass: "min-w-0 overflow-hidden text-ellipsis whitespace-nowrap",
     listClass: "min-h-0 h-auto flex-[1_1_auto] overflow-y-auto",
-    listStyle: { "overflow-x": "hidden" },
     columns: LogsPageTableColumns({ store: vm$ }),
     list: vm$.state.list,
     rows: vm$.state.entries,

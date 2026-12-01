@@ -3212,6 +3212,7 @@ img.dm-lazy-img-image[data-lazy-img-state] {
 
 .dm-table-row {
   grid-template-columns: var(--dm-table-columns, minmax(0, 1fr));
+  min-width: min-content;
   min-height: 72px;
   padding: 0;
   color: var(--dm-content-text);
@@ -3234,13 +3235,39 @@ img.dm-lazy-img-image[data-lazy-img-state] {
   border-right: var(--dm-border-width) solid var(--dm-content-border);
 }
 
-.dm-table--bordered .dm-table-row > :has(+ .dm-table-scrollbar-gutter) {
-  border-right: 0;
-}
-
 .dm-table-list > .dm-table-row:last-child,
 .dm-table-row.dm-table-row-last {
   border-bottom: 0;
+}
+
+.dm-table-header-viewport {
+  position: relative;
+  flex: 0 0 auto;
+  min-width: 0;
+  overflow: hidden;
+  background: var(--dm-content-panel-soft);
+}
+
+.dm-table-header-scroll {
+  overflow: hidden;
+}
+
+.dm-table-cell-fixed {
+  position: sticky;
+  z-index: var(--dm-z-raised);
+  background: inherit;
+}
+
+.dm-table--shadow-left .dm-table-cell-fixed-left:not(:has(~ .dm-table-cell-fixed-left)) {
+  box-shadow: 4px 0 6px -4px var(--dm-content-border);
+}
+
+.dm-table--shadow-right .dm-table-cell-fixed-right {
+  box-shadow: -4px 0 6px -4px var(--dm-content-border);
+}
+
+.dm-table-cell-fixed-right ~ .dm-table-cell-fixed-right {
+  box-shadow: none;
 }
 
 .dm-table-header {
@@ -3255,6 +3282,7 @@ img.dm-lazy-img-image[data-lazy-img-state] {
 
 .dm-table-scrollbar-gutter {
   position: absolute;
+  z-index: var(--dm-z-raised);
   top: 0;
   right: 0;
   bottom: 0;

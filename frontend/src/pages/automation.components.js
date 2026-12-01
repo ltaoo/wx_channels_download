@@ -268,7 +268,7 @@ export function AutomationPipelineSkeletonRow() {
     },
     [
       View(
-        { class: "dm-table-cell min-w-0", attributes: { n: "automation-pipeline-skeleton-name", role: "cell" } },
+        { class: "dm-table-cell dm-table-cell-fixed dm-table-cell-fixed-left min-w-0", style: { left: "0px" }, attributes: { n: "automation-pipeline-skeleton-name", role: "cell" } },
         [
           // 实际渲染只有两行：流程名称（小号）和实例名称（大号）。
           View({ class: "grid gap-1 w-full" }, [
@@ -302,7 +302,7 @@ export function AutomationPipelineSkeletonRow() {
         ],
       ),
       View(
-        { class: "dm-table-cell flex flex-nowrap items-center justify-end gap-1-5 max-900:justify-start", attributes: { n: "automation-pipeline-skeleton-actions", role: "cell" } },
+        { class: "dm-table-cell dm-table-cell-fixed dm-table-cell-fixed-right flex flex-nowrap items-center justify-end gap-1-5 max-900:justify-start", style: { right: "0px" }, attributes: { n: "automation-pipeline-skeleton-actions", role: "cell" } },
         [
           automation_skeleton_block({ class: "rounded-control", style: { width: "34px", height: "24px" } }),
           automation_skeleton_block({ class: "rounded-control", style: { width: "48px", height: "24px" } }),
