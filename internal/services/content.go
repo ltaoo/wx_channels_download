@@ -160,7 +160,7 @@ type ContentListOptions struct {
 	Type       string
 	Scope      string
 	Keyword    string
-	TagIDs     []int // Restrict to content carrying every one of these tag ids.
+	TagIDs     []int  // Restrict to content carrying every one of these tag ids.
 	StartAt    *int64 // Inclusive Unix timestamp in milliseconds.
 	EndAt      *int64 // Exclusive Unix timestamp in milliseconds.
 	Page       int
@@ -1403,6 +1403,13 @@ func (s *ContentService) GetContentDetail(content_id string) (*ContentDetailItem
 	if err != nil {
 		return nil, err
 	}
+	_, content_covers, err := load_local_cover_urls(s.db, nil, effective_content_ids)
+	if err != nil {
+		return nil, err
+	}
+	if cover_url := content_covers[content.Id]; cover_url != "" {
+		content.CoverURL = cover_url
+	}
 
 	publish_time := int64(0)
 	if content.PublishTime != nil {
@@ -1599,6 +1606,10 @@ func (s *ContentService) ListContents(options ContentListOptions) (*ContentListR
 	if err != nil {
 		return nil, err
 	}
+	_, content_covers, err := load_local_cover_urls(s.db, nil, content_ids)
+	if err != nil {
+		return nil, err
+	}
 	tags_by_content_id, err := s.load_content_tags(content_ids)
 	if err != nil {
 		return nil, err
@@ -1651,6 +1662,9 @@ func (s *ContentService) ListContents(options ContentListOptions) (*ContentListR
 
 	list := make([]ContentListItem, 0, len(contents))
 	for _, content := range contents {
+		if cover_url := content_covers[content.Id]; cover_url != "" {
+			content.CoverURL = cover_url
+		}
 		publish_time := int64(0)
 		if content.PublishTime != nil {
 			publish_time = *content.PublishTime

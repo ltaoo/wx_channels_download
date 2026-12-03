@@ -1413,6 +1413,10 @@ func (s *DownloadTaskService) BuildTaskRecords(tasks []model.DownloadTask) ([]Do
 	for i, task := range tasks {
 		task_ids[i] = task.Id
 	}
+	task_covers, _, err := load_local_cover_urls(s.db, task_ids, nil)
+	if err != nil {
+		return nil, err
+	}
 	progress_by_task := make(map[int]*hermes.TaskProgress, len(tasks))
 	progress_resource_by_task := make(map[int]map[int]hermes.ResourceProgress, len(tasks))
 	if s.downloader != nil {
@@ -1555,6 +1559,9 @@ func (s *DownloadTaskService) BuildTaskRecords(tasks []model.DownloadTask) ([]Do
 	}
 
 	for _, task := range tasks {
+		if cover_url := task_covers[task.Id]; cover_url != "" {
+			task.CoverURL = cover_url
+		}
 		total_size := size_by_task[task.Id]
 		error_message := ""
 		if task.Status == model.TaskStatusFailed {

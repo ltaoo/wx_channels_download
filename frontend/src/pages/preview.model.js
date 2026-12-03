@@ -1100,6 +1100,9 @@ function PreviewViewModel(props) {
     videoSource(file) {
       return should_use_stream_playback(file) ? "" : file_url(file);
     },
+    videoPoster() {
+      return String(first_non_empty(task_.value?.cover_url, task_.value?.content?.cover_url)).trim();
+    },
     isLivePlayback: is_live_playback,
     filePlayable: file_playable,
     createVideoPlayer: create_video_player,

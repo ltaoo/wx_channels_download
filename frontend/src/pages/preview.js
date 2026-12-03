@@ -362,6 +362,7 @@ function PreviewVideoPlayerView(props) {
       Timeless.Video({
         class: props.videoClass,
         src: vm$.methods.videoSource(file),
+        poster: vm$.methods.videoPoster(),
         controls: true,
         autoplay: Boolean(props.autoplay),
         playsInline: true,
