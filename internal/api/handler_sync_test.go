@@ -38,7 +38,7 @@ func new_sync_test_client(t *testing.T, root string) *APIClient {
 	}
 	connection.SetMaxOpenConns(1)
 	t.Cleanup(func() { connection.Close() })
-	if err := db.AutoMigrate(&model.DownloadTask{}, &model.DownloadResource{}, &model.DownloadEndpoint{}, &model.DownloadResourceAsset{}); err != nil {
+	if err := db.AutoMigrate(&model.DownloadTask{}, &model.DownloadResource{}, &model.DownloadEndpoint{}, &model.ContentAsset{}, &model.DownloadResourceAsset{}); err != nil {
 		t.Fatal(err)
 	}
 	return &APIClient{cfg: &APIConfig{DownloadDir: root}, db: db,

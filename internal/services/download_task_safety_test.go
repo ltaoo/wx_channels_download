@@ -24,7 +24,7 @@ func new_task_safety_db(t *testing.T) *gorm.DB {
 	}
 	connection.SetMaxOpenConns(1)
 	t.Cleanup(func() { connection.Close() })
-	if err := db.AutoMigrate(&model.DownloadTask{}, &model.DownloadResource{}); err != nil {
+	if err := db.AutoMigrate(&model.DownloadTask{}, &model.DownloadResource{}, &model.ContentAsset{}, &model.DownloadResourceAsset{}); err != nil {
 		t.Fatal(err)
 	}
 	return db
