@@ -1318,7 +1318,12 @@ function AutomationPageViewModel(props, options) {
     },
   });
   pipelines_.subscribe({ onChange: filter_pipelines });
-  definitions_.subscribe({ onChange() { void definition_list$.search({ keyword: definition_keyword_.value.trim() }); } });
+  definitions_.subscribe({ onChange() {
+    const keyword = definition_keyword_.value.trim().toLowerCase();
+    const list = definitions_.value.filter((definition) => String(definition.name || "").toLowerCase().includes(keyword));
+    definition_list$.modifyResponse((response) => ({ ...response, initial: false,
+      dataSource: list, total: list.length, page: 1, pageSize: Math.max(1, list.length) }));
+  } });
   [pipelines_, selected_pipeline_, selected_flow_id_, run_submitting_].forEach((state) => state.subscribe({ onChange: update_trigger_buttons }));
 
   // 与后端 list_flow_instances 的 active_run_id 判定保持一致：这三种状态都算“进行中”。
@@ -1840,6 +1845,24 @@ function AutomationPageViewModel(props, options) {
   function find_pipeline(flow_id) {
     const pipelines = [...pipelines_.value, ...definitions_.value];
     return pipelines.find((pipeline) => pipeline.id === flow_id) || null;
+  }
+
+  function update_pipeline_record(value, is_definition = false) {
+    if (disposed) return;
+    const previous = find_pipeline(value.id);
+    const fresh = normalize_pipeline({ ...previous, ...value, is_flow_definition: is_definition,
+      _revision: (previous?._revision || 0) + 1 });
+    if (is_definition) {
+      definitions_.as(definitions_.value.map((item) => item.id === fresh.id ? fresh : item), { reset: true });
+      pipelines_.as(pipelines_.value.map((item) => item.flow_id === fresh.id
+        ? normalize_pipeline({ ...item, definition: fresh.definition, definition_name: fresh.name,
+          default_node_configs: fresh.default_node_configs, default_triggers: fresh.default_triggers,
+          updated_at: fresh.updated_at, _revision: (item._revision || 0) + 1 }) : item), { reset: true });
+    } else {
+      pipelines_.as(pipelines_.value.map((item) => item.id === fresh.id ? fresh : item), { reset: true });
+    }
+    const selected = find_pipeline(selected_flow_id_.value);
+    if (selected && (selected.id === fresh.id || (is_definition && selected.flow_id === fresh.id))) enter_edit(selected);
   }
 
   function pipeline_name(flow_id) {
@@ -2768,7 +2791,7 @@ function AutomationPageViewModel(props, options) {
         if (response.error) throw request_result_error(response, "实例名称保存失败");
         popover$.hide();
         props.tip({ msg: ["实例名称已更新"], type: "success" });
-        await load_data();
+        update_pipeline_record(response.data);
       } catch (err) { if (!disposed) error.as(err.message || "实例名称保存失败"); }
       finally { save$.setLoading(false); cancel$.enable(); }
     } });
@@ -2884,10 +2907,16 @@ function AutomationPageViewModel(props, options) {
             : { triggers: serialize_triggers(config_triggers_.value) } : {}),
       });
       if (response.error) throw request_result_error(response, "自动化配置保存失败");
+      update_pipeline_record(response.data, shared_defaults);
+      const instance_ids = shared_defaults
+        ? pipelines_.value.filter((item) => item.flow_id === pipeline.id).map((item) => item.id)
+        : [pipeline.id];
+      const schedules = await Promise.all(instance_ids.map((id) => load_schedules(id)));
+      if (disposed) return;
+      schedules_.as([...schedules_.value.filter((item) => !instance_ids.includes(item.instance_id)), ...schedules.flat()], { reset: true });
       ui.config_dialog$.hide();
       ui.config_json_dialog$.hide();
       props.tip({ msg: ["自动化配置已保存"], type: "success" });
-      await load_data();
     } catch (error) { config_error_.as(error.message || "自动化配置保存失败"); }
     finally { config_saving_.as(false); ui.btn_config_save$.enable(); ui.btn_config_cancel$.enable(); }
   }
@@ -3358,7 +3387,7 @@ function AutomationPageViewModel(props, options) {
       if (response.error) throw request_result_error(response, "实例状态更新失败");
       if (disposed) return;
       props.tip({ msg: [disabled ? "实例已禁用，已开始的执行继续运行" : "实例已启用"], type: "success" });
-      await load_data();
+      update_pipeline_record(response.data);
     } catch (error) { if (!disposed) set_error(error); }
     finally { button.setLoading(false); }
   }
@@ -3407,6 +3436,15 @@ function AutomationPageViewModel(props, options) {
       const pipeline = delete_pipeline_.value || find_pipeline(flow_id);
       const r = await reqs[pipeline?.is_flow_definition ? "definition" : "pipeline"].delete.run({ id: flow_id });
       if (r.error) throw request_result_error(r, "Pipeline 删除失败");
+      if (disposed) return null;
+      if (pipeline?.is_flow_definition) {
+        definitions_.as(definitions_.value.filter((item) => item.id !== flow_id), { reset: true });
+      } else {
+        pipelines_.as(pipelines_.value.filter((item) => item.id !== flow_id), { reset: true });
+        definitions_.as(definitions_.value.map((item) => item.id === pipeline?.flow_id
+          ? { ...item, instance_count: Math.max(0, (item.instance_count || 0) - 1) } : item), { reset: true });
+        schedules_.as(schedules_.value.filter((item) => item.instance_id !== flow_id), { reset: true });
+      }
       ui.delete_dialog$.hide();
       pending_delete_flow_id_.as("");
       if (flow_id === selected_flow_id_.value) {
@@ -3415,7 +3453,6 @@ function AutomationPageViewModel(props, options) {
         edit_nodes_.as([], { reset: true });
       }
       props.tip({ msg: ["Pipeline 已删除"], type: "success" });
-      await load_data();
     } catch (err) {
       set_error(err);
     } finally {

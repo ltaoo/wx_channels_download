@@ -207,7 +207,7 @@ function AutomationPipelineList(props) {
     containerClass: "group-content-main flex-[1_1_auto] min-w-0 p-4  automation-index",
     containerAttributes: { n: "automation-pipeline-table-container" },
     panelAttributes: { n: "automation-pipeline-table-panel" },
-    rowKey: (pipeline) => `${pipeline.id}:${pipeline.name || ""}:${pipeline.disabled}:${pipeline.updated_at || pipeline.created_at || 0}:${pipeline.active_run_id || ""}:${pipeline.last_run_at || 0}:${pipeline.last_run_status || ""}:${vm$.methods.pipelineDefinitionLabel(pipeline)}`,
+    rowKey: (pipeline) => `${pipeline.id}:${pipeline._revision || 0}:${pipeline.name || ""}:${pipeline.disabled}:${pipeline.updated_at || pipeline.created_at || 0}:${pipeline.active_run_id || ""}:${pipeline.last_run_at || 0}:${pipeline.last_run_status || ""}:${vm$.methods.pipelineDefinitionLabel(pipeline)}`,
     skeletonCount: 8,
     renderSkeletonRow: AutomationPipelineSkeletonRow,
     columns: [
@@ -396,7 +396,7 @@ function AutomationDefinitionsDrawer(props) {
         containerClass: "flex-1 min-h-0 min-w-0 px-4 pb-4 flex flex-col",
         containerAttributes: { n: "automation-definition-table-container" },
         panelAttributes: { n: "automation-definition-table-panel" },
-        rowKey: (definition) => `${definition.id}:${definition.updated_at}:${definition.instance_count}:${definition.id}`,
+        rowKey: (definition) => `${definition.id}:${definition._revision || 0}:${definition.updated_at}:${definition.instance_count}`,
         skeletonCount: 6,
         renderSkeletonRow: AutomationDefinitionSkeletonRow,
         list: vm$.state.definition_list,

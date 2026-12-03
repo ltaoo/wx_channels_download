@@ -26,14 +26,17 @@ function load_model(t, client) {
   } catch (error) { throw new Error(error.message); }
 }
 
-function toggle_instance(model, pipeline) {
-  const button = model.methods.pipelineActionButton("toggle", pipeline);
+function click_button(button) {
   return new Promise((resolve) => {
     button.onStateChange((state) => {
       if (!state.loading) resolve();
     });
     button.click();
   });
+}
+
+function toggle_instance(model, pipeline) {
+  return click_button(model.methods.pipelineActionButton("toggle", pipeline));
 }
 
 test("instance action button disables and reenables execution without changing triggers", { timeout: 3000 }, async (t) => {
@@ -47,10 +50,14 @@ test("instance action button disables and reenables execution without changing t
       instance = { ...instance, disabled: body.disabled };
       return Result.Ok(instance);
     }
-    if (url.endsWith("list_flow_instances")) return Result.Ok({ list: [instance] });
+    if (url.endsWith("list_flow_instances")) return Result.Ok({ list: [instance, { id: "untouched", name: "Two" }] });
     return Result.Ok({ list: [], total: 0 });
   };
   await model.methods.refresh();
+  const untouched = model.state.pipelines.value[1];
+  calls.length = 0;
+  const loading = [];
+  model.state.loading.subscribe({ onChange(value) { loading.push(value); } });
   let pipeline = model.state.pipelines.value[0];
   assert.equal(model.methods.pipelineActionButton("trigger", pipeline).state.disabled, false);
   await toggle_instance(model, pipeline);
@@ -65,6 +72,11 @@ test("instance action button disables and reenables execution without changing t
   pipeline = model.state.pipelines.value[0];
   assert.equal(pipeline.disabled, false);
   assert.equal(model.methods.pipelineActionButton("trigger", pipeline).state.disabled, false);
+  assert.equal(model.state.pipelines.value[1], untouched);
+  assert.equal(model.state.paged_pipelines.value[1], untouched);
+  assert.equal(calls.length, 2);
+  assert.ok(calls.every(({ url }) => url.endsWith("update_flow_instance")));
+  assert.equal(loading.includes(true), false);
 });
 
 test("a failed instance state update preserves the saved state and allows retry", { timeout: 3000 }, async (t) => {
@@ -82,6 +94,160 @@ test("a failed instance state update preserves the saved state and allows retry"
   assert.match(model.state.error.value, /状态保存失败/);
   assert.equal(model.ui.btn_pipeline_toggle$.bind(pipeline).state.loading, false);
   assert.equal(model.methods.pipelineActionButton("trigger", pipeline).state.disabled, true);
+});
+
+test("renaming an instance updates only that record and reapplies the current search", { timeout: 3000 }, async (t) => {
+  const client = {}, calls = [];
+  const { model, Result } = load_model(t, client);
+  const instance = { id: "instance-one", name: "Original", updated_at: 100 };
+  client.post = async (url, body) => {
+    calls.push({ url, body });
+    if (url.endsWith("update_flow_instance")) return Result.Ok({ ...instance, name: body.name });
+    return Result.Ok({ list: url.endsWith("list_flow_instances") ? [instance, { id: "untouched", name: "Two" }] : [] });
+  };
+  await model.methods.refresh();
+  const untouched = model.state.pipelines.value[1];
+  model.ui.input_keyword$.setValue("Original");
+  await model.methods.search();
+  calls.length = 0;
+  const editor = model.methods.pipelineNameEditor(model.state.pipelines.value[0]);
+  editor.input$.setValue("Renamed");
+  await click_button(editor.save$);
+  assert.equal(model.state.pipelines.value[0].name, "Renamed");
+  assert.equal(model.state.pipelines.value[1], untouched);
+  assert.equal(model.state.paged_pipelines.value.length, 0);
+  assert.equal(model.state.total.value, 0);
+  assert.equal(calls.length, 1);
+  assert.ok(calls[0].url.endsWith("update_flow_instance"));
+});
+
+test("saving instance configuration replaces its values and trigger bindings without reloading the list", { timeout: 3000 }, async (t) => {
+  const client = {}, calls = [];
+  const { model, Result } = load_model(t, client);
+  const instance = { id: "instance-one", name: "One", updated_at: 100,
+    definition: { nodes: { start: { type: "StartNode", config_schema: [{ key: "message", type: "string" }] } } },
+    node_configs: { start: { message: "before" } } };
+  const other_schedule = { id: "other-schedule", instance_id: "untouched", enabled: true };
+  let saved = false;
+  client.post = async (url, body) => {
+    calls.push({ url, body });
+    if (url.endsWith("get_flow_instance")) return Result.Ok(instance);
+    if (url.endsWith("update_flow_instance")) {
+      saved = true;
+      return Result.Ok({ ...instance, node_configs: body.node_configs });
+    }
+    if (url.endsWith("list_schedules")) return Result.Ok({ list: body.instance_id
+      ? [{ id: saved ? "new-schedule" : "old-schedule", instance_id: instance.id, enabled: !saved }]
+      : [other_schedule, { id: "old-schedule", instance_id: instance.id }] });
+    return Result.Ok({ list: url.endsWith("list_flow_instances") ? [instance, { id: "untouched", name: "Two" }] : [] });
+  };
+  await model.methods.refresh();
+  const untouched = model.state.pipelines.value[1];
+  await model.methods.openPipelineConfig(model.state.pipelines.value[0]);
+  const field = model.state.config_groups.value[0].fields[0];
+  field.inherited.as(false);
+  field.input$.setValue("after");
+  calls.length = 0;
+  await model.methods.savePipelineConfig();
+  const fresh = model.state.pipelines.value[0];
+  assert.equal(fresh.node_configs.start.message, "after");
+  assert.equal(model.methods.pipelineConfigGroups(fresh)[0].fields[0].text, "after");
+  assert.equal(fresh.updated_at, 100);
+  assert.equal(fresh._revision, 1);
+  assert.equal(model.state.pipelines.value[1], untouched);
+  assert.equal(model.state.paged_pipelines.value[1], untouched);
+  assert.deepEqual(Array.from(model.state.schedules.value, (item) => item.id), ["other-schedule", "new-schedule"]);
+  assert.equal(model.state.schedules.value[0], other_schedule);
+  assert.equal(calls.length, 2);
+  assert.ok(calls[0].url.endsWith("update_flow_instance"));
+  assert.ok(calls[1].url.endsWith("list_schedules"));
+  assert.equal(calls[1].body.instance_id, instance.id);
+});
+
+test("saving shared defaults updates related instances and leaves unrelated records intact", { timeout: 3000 }, async (t) => {
+  const client = {}, calls = [];
+  const { model, Result } = load_model(t, client);
+  const flow = { id: "flow-one", name: "Flow", updated_at: 100, instance_count: 1,
+    default_node_configs: {}, default_triggers: [] };
+  client.post = async (url, body) => {
+    calls.push({ url, body });
+    if (url.endsWith("get_flow")) return Result.Ok(flow);
+    if (url.endsWith("update_flow")) return Result.Ok({ ...flow, name: body.name, default_node_configs: body.default_node_configs });
+    if (url.endsWith("list_flows")) return Result.Ok({ list: [flow, { id: "other-flow", name: "Other" }] });
+    return Result.Ok({ list: url.endsWith("list_flow_instances")
+      ? [{ id: "instance-one", flow_id: flow.id, name: "One" }, { id: "untouched", flow_id: "other-flow", name: "Two" }] : [] });
+  };
+  await model.methods.refresh();
+  const untouched = model.state.pipelines.value[1];
+  const other_flow = model.state.definitions.value[1];
+  await model.methods.openPipelineConfig(model.state.definitions.value[0]);
+  model.ui.input_config_name$.setValue("Renamed flow");
+  calls.length = 0;
+  const loading = [];
+  model.state.definition_list.state.loading.subscribe({ onChange(value) { loading.push(value); } });
+  await model.methods.savePipelineConfig();
+  assert.equal(model.state.definitions.value[0].name, "Renamed flow");
+  assert.equal(model.state.filtered_definitions.value[0].name, "Renamed flow");
+  assert.equal(model.state.pipelines.value[0].definition_name, "Renamed flow");
+  assert.equal(model.state.pipelines.value[1], untouched);
+  assert.equal(model.state.definitions.value[1], other_flow);
+  assert.equal(loading.includes(true), false);
+  assert.equal(calls.length, 2);
+  assert.ok(calls[0].url.endsWith("update_flow"));
+  assert.equal(calls[1].body.instance_id, "instance-one");
+});
+
+test("deleting the last instance on a page updates pagination, counts and schedules locally", { timeout: 3000 }, async (t) => {
+  const client = {}, calls = [];
+  const { model, Result } = load_model(t, client);
+  const instances = Array.from({ length: 51 }, (_, index) => ({ id: `instance-${index}`, flow_id: "flow-one", name: `Instance ${index}` }));
+  client.post = async (url, body) => {
+    calls.push({ url, body });
+    if (url.endsWith("list_flow_instances")) return Result.Ok({ list: instances });
+    if (url.endsWith("list_flows")) return Result.Ok({ list: [{ id: "flow-one", name: "Flow", instance_count: 51 }] });
+    if (url.endsWith("list_schedules")) return Result.Ok({ list: [{ id: "keep", instance_id: "instance-0" }, { id: "remove", instance_id: "instance-50" }] });
+    return Result.Ok({ id: body.id });
+  };
+  await model.methods.refresh();
+  await model.methods.changePage(2);
+  const untouched = model.state.pipelines.value[0];
+  calls.length = 0;
+  model.methods.askDeletePipeline(model.state.paged_pipelines.value[0]);
+  await model.methods.deleteFlow();
+  assert.equal(model.state.pipelines.value.length, 50);
+  assert.equal(model.state.pipelines.value[0], untouched);
+  assert.equal(model.state.total.value, 50);
+  assert.equal(model.state.page.value, 1);
+  assert.equal(model.state.paged_pipelines.value.length, 50);
+  assert.equal(model.state.definitions.value[0].instance_count, 50);
+  assert.deepEqual(Array.from(model.state.schedules.value, (item) => item.id), ["keep"]);
+  assert.equal(calls.length, 1);
+  assert.ok(calls[0].url.endsWith("delete_flow_instance"));
+  assert.equal(calls[0].body.id, "instance-50");
+});
+
+test("deleting a definition updates only the definition list and preserves rows on failure", { timeout: 3000 }, async (t) => {
+  const client = {}, calls = [];
+  const { model, Result } = load_model(t, client);
+  let fail = true;
+  client.post = async (url, body) => {
+    calls.push({ url, body });
+    if (url.endsWith("list_flows")) return Result.Ok({ list: [{ id: "flow-one", name: "One" }, { id: "flow-two", name: "Two" }] });
+    if (url.endsWith("delete_flow")) return fail ? Result.Err("删除失败") : Result.Ok({ id: body.id });
+    return Result.Ok({ list: [] });
+  };
+  await model.methods.refresh();
+  const untouched = model.state.definitions.value[1];
+  calls.length = 0;
+  model.methods.askDeletePipeline(model.state.definitions.value[0]);
+  await model.methods.deleteFlow();
+  assert.equal(model.state.definitions.value.length, 2);
+  fail = false;
+  await model.methods.deleteFlow();
+  assert.equal(model.state.definitions.value.length, 1);
+  assert.equal(model.state.filtered_definitions.value[0], untouched);
+  assert.equal(calls.length, 2);
+  assert.ok(calls.every(({ url }) => url.endsWith("delete_flow")));
 });
 
 
