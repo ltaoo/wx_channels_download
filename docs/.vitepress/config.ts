@@ -125,6 +125,7 @@ export default defineConfig(async () => {
           text: "功能",
           items: [
             { text: "API", link: "/feature/api" },
+            { text: "挂载本地文件", link: "/feature/attach-files" },
             { text: "设置下载目录", link: "/feature/download-directory" },
             { text: "指定文件名", link: "/feature/filename" },
             {
