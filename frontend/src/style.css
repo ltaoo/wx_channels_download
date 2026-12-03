@@ -2507,6 +2507,10 @@ body {
   transform: translateY(-50%);
 }
 
+.\[\&\:active\:not\(\:disabled\)\]\:transform-\[translateY\(-50\%\)\]:active:not(:disabled) {
+  transform: translateY(-50%);
+}
+
 .pointer-events-auto {
   pointer-events: auto;
 }
@@ -2659,6 +2663,10 @@ body {
 
 .left-3 {
   left: var(--dm-space-3);
+}
+
+.right-3 {
+  right: var(--dm-space-3);
 }
 
 .min-h-control-height-sm {
