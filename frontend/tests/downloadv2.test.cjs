@@ -20,7 +20,7 @@ function load_model(t, client = {}, use_sdk = false, runtime_config = null) {
     vm.runInContext(config_script.replace("__WX_DOWNLOAD_CONFIG_JSON__", JSON.stringify(runtime_config)), context);
     context.window.config = context.window.__d_config;
   }
-  vm.runInContext(fs.readFileSync(path.join(root, "public/timeless/0.33.1/timeless.umd.min.js"), "utf8"), context);
+  vm.runInContext(fs.readFileSync(path.join(root, "public/timeless/0.34.2/timeless.umd.min.js"), "utf8"), context);
   Object.assign(context, context.Timeless);
   let downloader = { refresh: async () => [], get: () => null, task_list: context.refarr([]), server_mode: context.ref(null) };
   if (use_sdk) {

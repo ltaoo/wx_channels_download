@@ -11,7 +11,7 @@ function load_tags() {
     setInterval(fn, ms) { const timer = setInterval(fn, ms); timer.unref(); intervals.add(timer); return timer; },
   });
   const root = path.join(__dirname, "..");
-  vm.runInContext(fs.readFileSync(path.join(root, "public/timeless/0.33.1/timeless.umd.min.js"), "utf8"), context);
+  vm.runInContext(fs.readFileSync(path.join(root, "public/timeless/0.34.2/timeless.umd.min.js"), "utf8"), context);
   const requests = fs.readFileSync(path.join(root, "src/biz/request.js"), "utf8");
   vm.runInContext(requests.split("/**")[0].replace("export const", "const"), context);
   vm.runInContext('function setContentTags(body) { return request.post("/api/tag/content/set", body); }', context);

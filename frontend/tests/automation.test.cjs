@@ -14,7 +14,7 @@ function load_model(t, client) {
     track_error: (state) => state,
   });
   try {
-    vm.runInContext(fs.readFileSync(path.join(root, "public/timeless/0.33.1/timeless.umd.min.js"), "utf8"), context);
+    vm.runInContext(fs.readFileSync(path.join(root, "public/timeless/0.34.2/timeless.umd.min.js"), "utf8"), context);
     Object.assign(context, context.Timeless);
     for (const file of ["src/biz/request.js", "src/list.model.js", "src/pages/pipeline_editor.model.js", "src/pages/automation.model.js"]) {
       vm.runInContext(fs.readFileSync(path.join(root, file), "utf8")

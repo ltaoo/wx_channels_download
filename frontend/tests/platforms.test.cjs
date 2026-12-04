@@ -21,7 +21,7 @@ function load_model(t, client, query = {}) {
     setInterval(fn, ms) { const timer = setInterval(fn, ms); timer.unref(); return timer; },
     window: { PLATFORM_NAMES: Object.freeze({ douyin: "抖音", cctv: "央视网" }) },
   });
-  vm.runInContext(fs.readFileSync(path.join(root, "public/timeless/0.33.1/timeless.umd.min.js"), "utf8"), context);
+  vm.runInContext(fs.readFileSync(path.join(root, "public/timeless/0.34.2/timeless.umd.min.js"), "utf8"), context);
   Object.assign(context, context.Timeless);
   vm.runInContext(fs.readFileSync(path.join(root, "src/biz/request.js"), "utf8").replace(/^export /gm, ""), context);
   vm.runInContext(fs.readFileSync(path.join(root, "src/pages/platforms.model.js"), "utf8").replace(/^import .*;\n/gm, "").replace(/^export /gm, ""), context);

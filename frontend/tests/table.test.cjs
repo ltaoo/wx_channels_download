@@ -12,7 +12,7 @@ function load_table(overrides = {}) {
     ...overrides,
   });
   const root = path.join(__dirname, "..");
-  vm.runInContext(fs.readFileSync(path.join(root, "public/timeless/0.33.1/timeless.umd.min.js"), "utf8"), context);
+  vm.runInContext(fs.readFileSync(path.join(root, "public/timeless/0.34.2/timeless.umd.min.js"), "utf8"), context);
   context.window.Timeless = context.Timeless;
   context.ref = context.Timeless.ref;
   context.computed = context.Timeless.computed;

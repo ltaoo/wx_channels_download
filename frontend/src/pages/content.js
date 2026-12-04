@@ -256,7 +256,7 @@ function ContentSavedFilterPanel(props) {
   return View(
     {
       type: "form",
-      class: "w-full h-full min-h-0 flex flex-col p-3 overflow-hidden bg-content-panel border-right-[var(--dm-border-width)_solid_var(--dm-content-border)]",
+      class: "w-full h-full min-h-0 flex flex-col p-3 overflow-hidden bg-content-panel",
       attributes: {
         n: "content-saved-filter-panel",
         "aria-label": "内容筛选",

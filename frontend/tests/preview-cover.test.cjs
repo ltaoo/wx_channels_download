@@ -12,7 +12,7 @@ test("video preview renders the task's resolved local cover as its poster", asyn
     window: { API_ORIGIN: "http://localhost", PLATFORM_NAMES: {}, PLATFORM_FAVICONS: {} },
     track_error: (source) => source,
   });
-  vm.runInContext(fs.readFileSync(path.join(root, "public/timeless/0.33.1/timeless.umd.min.js"), "utf8"), context);
+  vm.runInContext(fs.readFileSync(path.join(root, "public/timeless/0.34.2/timeless.umd.min.js"), "utf8"), context);
   Object.assign(context, context.Timeless);
   context.Timeless.getPlatform = () => ({ patchBodyStyle() {} });
   const client = { cancel() {}, get: async () => context.Timeless.Result.Ok({

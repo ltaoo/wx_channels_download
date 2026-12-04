@@ -3197,6 +3197,10 @@ img.dm-lazy-img-image[data-lazy-img-state] {
   line-height: var(--dm-line-height-relaxed);
 }
 
+[n="content-page-split"] {
+  --timeless-split-divider-color: var(--dm-content-border);
+}
+
 .dm-table-panel {
   min-width: 0;
   overflow: hidden;
