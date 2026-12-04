@@ -57,6 +57,10 @@ func ParseFetchResult(source_url string, page_html string) (*FetchResult, error)
 	if !post.IsObject() {
 		return nil, fmt.Errorf("instagram: post %s is missing from embedded page data or unavailable", shortcode)
 	}
+	return parse_post(shortcode, post)
+}
+
+func parse_post(shortcode string, post gjson.Result) (*FetchResult, error) {
 	account, err := parse_account(post.Get("user"))
 	if err != nil {
 		return nil, err

@@ -170,6 +170,7 @@ type DownloadTaskTarget =
   | { id?: string | number; task_id?: string | number };
 
 interface DownloaderState {
+  server_mode: DLRef<boolean | null>;
   task_list: DLRefArray<DownloadTaskModelInstance>;
   tasks: DLRefArray<DownloadTaskModelInstance>;
   websocket_connected: DLRef<boolean>;
@@ -179,6 +180,7 @@ interface DownloaderState {
 }
 
 interface DownloaderMethods {
+  loadStatus(): Promise<{ data?: { server_mode: boolean }; error?: Error | null }>;
   create(
     input: unknown,
     options?: {
