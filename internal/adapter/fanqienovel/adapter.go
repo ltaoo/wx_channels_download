@@ -30,6 +30,7 @@ var _ adapter.PlatformAdapter = (*FanqieNovelAdapter)(nil)
 var _ adapter.ProgressFetchAdapter = (*FanqieNovelAdapter)(nil)
 var _ adapter.ContextProgressFetchAdapter = (*FanqieNovelAdapter)(nil)
 var _ adapter.FetchCacheAdapter = (*FanqieNovelAdapter)(nil)
+var _ adapter.FetchDownloadTaskBuilder = (*FanqieNovelAdapter)(nil)
 var _ adapter.RuntimeAdapter = (*FanqieNovelAdapter)(nil)
 var _ adapter.RuntimeHandle = (*FanqieNovelAdapter)(nil)
 var _ adapter.Postprocessor = (*FanqieNovelAdapter)(nil)
@@ -138,6 +139,15 @@ func (a *FanqieNovelAdapter) RegisterRuntime(adapter_options *adapter.AdapterOpt
 	a.bus = adapter_options.Bus
 	a.file_cache = file_cache
 	a.runtime_mu.Unlock()
+	if adapter_options.Bus != nil {
+		adapter_options.Bus.Publish(events.PlatformStatusChanged{
+			Platform:  PlatformID,
+			Key:       PlatformID,
+			Name:      "番茄小说",
+			Status:    "available",
+			Available: true,
+		})
+	}
 	return a, nil
 }
 
@@ -302,6 +312,14 @@ func (a *FanqieNovelAdapter) BuildDownloadTask(content_json json.RawMessage, con
 		if err != nil {
 			return nil, err
 		}
+	}
+	return build_download_task(result, config_json, a.runtime_file_cache())
+}
+
+func (a *FanqieNovelAdapter) BuildDownloadTaskFromFetch(data any, config_json json.RawMessage) (*adapter.DownloadTaskResult, error) {
+	result, err := fanqie_result_from_fetch(data)
+	if err != nil {
+		return nil, err
 	}
 	return build_download_task(result, config_json, a.runtime_file_cache())
 }
