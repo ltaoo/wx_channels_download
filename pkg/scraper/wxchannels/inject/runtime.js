@@ -58,28 +58,57 @@
       ]);
       return !!this.require?.m;
     },
+    // A service export is either the class itself (older builds) or an already
+    // constructed instance (newer builds mix both shapes in one module). Resolve
+    // the prototype either way so patching and instantiation share one path.
+    api_targets(exports) {
+      const targets = new Map();
+      for (const value of Object.values(exports)) {
+        if (value === null || value === undefined) {
+          continue;
+        }
+        const prototype =
+          typeof value === "function" ? value.prototype : Object.getPrototypeOf(value);
+        if (!prototype || typeof prototype.finderGetCommentDetail !== "function") {
+          continue;
+        }
+        if (!targets.has(prototype)) {
+          targets.set(prototype, value);
+        }
+      }
+      return targets;
+    },
     find_api_module() {
       for (const [id, factory] of Object.entries(this.require.m)) {
         const source = factory.toString();
         if (
           !source.includes("async finderGetCommentDetail(") ||
-          !source.includes("async finderInit(") ||
-          source.includes("new class")
+          !source.includes("async finderInit(")
         ) {
           continue;
         }
         const exports = this.require(id);
-        if (
-          Object.values(exports).some(
-            (value) =>
-              typeof value === "function" &&
-              value.prototype?.finderGetCommentDetail,
-          )
-        ) {
+        if (this.api_targets(exports).size > 0) {
           return { id, exports };
         }
       }
       throw new Error("no supported LiteApp API class module found");
+    },
+    // WeChat 4.2.x moved the detail service into its own module, so the module
+    // `services()` returns no longer carries finderGetCommentDetail. Build the
+    // detail service from the API module and merge it into the emitted set.
+    detail_service(exports) {
+      for (const [prototype, value] of this.api_targets(exports)) {
+        if (typeof value !== "function") {
+          return value;
+        }
+        try {
+          return new value();
+        } catch (error) {
+          return Object.create(prototype);
+        }
+      }
+      throw new Error("LiteApp detail service export unavailable");
     },
     install(exports) {
       // Keep the original functions and their closures. Only observe successful results.
@@ -111,14 +140,7 @@
       const changes = [];
       const targets = new Set();
       const installed = new Set();
-      for (const value of Object.values(exports)) {
-        if (
-          typeof value !== "function" ||
-          !value.prototype?.finderGetCommentDetail
-        ) {
-          continue;
-        }
-        const target = value.prototype;
+      for (const target of this.api_targets(exports).keys()) {
         if (targets.has(target)) {
           continue;
         }
@@ -290,9 +312,11 @@
         this.install(api_module.exports);
         this.install_navigation();
         const services = this.services();
-        WXU.emit("channels:APILoaded", services);
+        const detail = this.detail_service(api_module.exports);
+        const api_services = Object.assign({}, services, { detail });
+        WXU.emit("channels:APILoaded", api_services);
         await this.report("installed");
-        await this.replay(services);
+        await this.replay(api_services);
         await this.report("ready");
       } catch (error) {
         this.error = String(error?.message || error).slice(0, 300);
