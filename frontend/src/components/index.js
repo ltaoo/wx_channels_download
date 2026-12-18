@@ -383,9 +383,11 @@ function EntitySelect(props, render_label, render_value) {
           store.handleClickTrigger();
         },
         onClick(event) {
-          if (consume_click_suppression()) return;
+          // 阻止 SelectTrigger 内部再次 handleClickTrigger，否则 pointerdown 打开后 click 会立刻收起
           event.preventDefault();
           event.stopPropagation();
+          event.stopImmediatePropagation?.();
+          if (consume_click_suppression()) return;
           ensure_select_trigger_reference(store, event);
           store.handleClickTrigger();
         },

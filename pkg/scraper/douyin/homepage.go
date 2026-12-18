@@ -122,8 +122,9 @@ func (c *Client) FetchHome(id string) (*HomeResult, error) {
 }
 
 // fetch_home_prefer_api keeps structured home-content requests on the fast
-// path. A stale cache is preferable to blocking those requests on the much
-// slower rendered-page compatibility fallback.
+// path. Paginated flow sync must see the works API error instead of silently
+// reusing an arbitrarily old page-one cache: that made scheduled syncs report
+// success while missing every new post.
 func (c *Client) fetch_home_prefer_api(id string, page_url string, require_pagination bool) (*HomeResult, error) {
 	if cached_home, ok, cache_err := c.read_home_cache(page_url, douyin_home_cache_ttl); cache_err == nil && ok {
 		if !require_pagination || home_cache_has_raw_items(cached_home) {
@@ -139,11 +140,12 @@ func (c *Client) fetch_home_prefer_api(id string, page_url string, require_pagin
 		}
 		return home, nil
 	}
+	if require_pagination {
+		return nil, api_err
+	}
 	if cached_home, ok, cache_err := c.read_home_cache(page_url, 0); cache_err == nil && ok {
-		if !require_pagination || home_cache_has_raw_items(cached_home) {
-			c.logger.Warn().Err(api_err).Str("url", page_url).Msg("douyin home: works API failed, using stale cache")
-			return cached_home, nil
-		}
+		c.logger.Warn().Err(api_err).Str("url", page_url).Msg("douyin home: works API failed, using stale cache")
+		return cached_home, nil
 	} else if cache_err != nil {
 		c.logger.Warn().Err(cache_err).Str("url", page_url).Msg("douyin home: read stale cache failed")
 	}

@@ -84,9 +84,14 @@ func (c *Client) fetch_home_api_page(owner_id string, page_url string, page_mark
 		}
 		signed, err := sign_home_request(request_url, cookie_header, sources)
 		if err != nil {
-			douyin_home_sdk_cache.Lock()
-			douyin_home_sdk_cache.sources = nil
-			douyin_home_sdk_cache.Unlock()
+			// A timeout means CPU contention, not a stale CDN payload. Dropping
+			// the shared sources would make every concurrent flow re-download
+			// and re-parse the SDK in the middle of the same burst.
+			if !errors.Is(err, err_home_sign_timeout) {
+				douyin_home_sdk_cache.Lock()
+				douyin_home_sdk_cache.sources = nil
+				douyin_home_sdk_cache.Unlock()
+			}
 			return nil, err
 		}
 		body, err := c.request_home_api(page_url, signed, cookie_header)

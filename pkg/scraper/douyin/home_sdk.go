@@ -10,6 +10,7 @@ import (
 	"io"
 	"net/http"
 	"net/url"
+	"runtime"
 	"strings"
 	"sync"
 	"time"
@@ -30,14 +31,32 @@ var douyin_home_bdms_urls = []string{
 const douyin_home_security_sdk_url = "https://lf-security.bytegoofy.com/obj/security-secsdk/runtime_bundler_34.js"
 
 // Goja interprets the SDK; slower CPUs need more time than a browser's JIT.
-const douyin_home_sign_timeout = 30 * time.Second
+// A scheduled burst can run several signers at once, so keep generous headroom.
+var douyin_home_sign_timeout = 60 * time.Second
+
+// Each sign parses and runs the full SDK in a fresh goja VM. Cap concurrent
+// VMs to the CPU count so simultaneous scheduled runs queue for a slot instead
+// of starving each other past the timeout.
+var douyin_home_sign_slots = func() chan struct{} {
+	limit := runtime.NumCPU()
+	if limit < 1 {
+		limit = 1
+	}
+	if limit > 4 {
+		limit = 4
+	}
+	return make(chan struct{}, limit)
+}()
 
 var douyin_home_sdk_cache struct {
 	sync.Mutex
 	sources []string
 }
 
-var err_home_signature_rejected = errors.New("douyin home API: signature rejected")
+var (
+	err_home_signature_rejected = errors.New("douyin home API: signature rejected")
+	err_home_sign_timeout       = errors.New("签名执行超时")
+)
 
 type douyin_home_signed_request struct {
 	URL     string            `json:"url"`
@@ -111,6 +130,8 @@ func sign_home_request(request_url string, cookie_header string, sources []strin
 	if home_uifid(cookie_header) == "" {
 		return nil, fmt.Errorf("抖音作品列表需要 UIFID 或 UIFID_TEMP Cookie，请同步 .douyin.com Cookie 或设置 douyin.cookie")
 	}
+	douyin_home_sign_slots <- struct{}{}
+	defer func() { <-douyin_home_sign_slots }()
 	input, err := json.Marshal(map[string]string{
 		"url": request_url, "cookie": cookie_header, "user_agent": douyin_home_user_agent,
 	})
@@ -137,7 +158,7 @@ func sign_home_request(request_url string, cookie_header string, sources []strin
 		}
 		var interrupted *goja.InterruptedError
 		if errors.As(err, &interrupted) {
-			return nil, fmt.Errorf("douyin home SDK: %s 签名执行超时（%d 秒）", phase, douyin_home_sign_timeout/time.Second)
+			return nil, fmt.Errorf("douyin home SDK: %s %w（%d 秒）", phase, err_home_sign_timeout, douyin_home_sign_timeout/time.Second)
 		}
 		// SDK exception messages may include cookies; expose only phase and source position.
 		var exception *goja.Exception

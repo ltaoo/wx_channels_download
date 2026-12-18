@@ -270,6 +270,19 @@ func APIClientOrigin(protocol string, bind_hostname string, port int) string {
 	return protocol + "://" + APIClientHost(bind_hostname, port)
 }
 
+// DefaultAutomationMaxConcurrentRuns scales the default run concurrency to the
+// host so a burst of simultaneous schedules does not saturate small NAS CPUs.
+func DefaultAutomationMaxConcurrentRuns() int {
+	limit := runtime.NumCPU() * 2
+	if limit < 2 {
+		limit = 2
+	}
+	if limit > 16 {
+		limit = 16
+	}
+	return limit
+}
+
 func (c *Config) LoadConfig() error {
 	Register(ConfigField{
 		Key:          "workdir",
@@ -867,8 +880,8 @@ func (c *Config) LoadConfig() error {
 	Register(ConfigField{
 		Key:         "automation.maxConcurrentRuns",
 		Type:        ConfigTypeInt,
-		Default:     16,
-		Description: "同时执行的自动化运行上限（1-128）；超出上限的运行会排队等待，重启生效",
+		Default:     DefaultAutomationMaxConcurrentRuns(),
+		Description: "同时执行的自动化运行上限（1-128）；默认按 CPU 核数自动计算（2-16），超出上限的运行会排队等待，重启生效",
 		Title:       "自动化并发上限",
 		Group:       "Automation",
 	})

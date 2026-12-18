@@ -125,7 +125,7 @@ func NewAutomationService(
 	custom_nodes ...*flowengine.CustomNodeRegistry,
 ) *AutomationService {
 	lifecycle_context, lifecycle_cancel := context.WithCancel(context.Background())
-	max_concurrent_runs := 16
+	max_concurrent_runs := config.DefaultAutomationMaxConcurrentRuns()
 	tick_interval := default_automation_tick_interval
 	tick_batch_limit := default_automation_tick_batch_limit
 	run_retention := 30 * 24 * time.Hour

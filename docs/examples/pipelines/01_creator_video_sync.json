@@ -13,9 +13,9 @@
   ],
   "context_schema": [
     {
-      "key": "focus",
-      "label": "焦点模式（继续翻页）",
-      "description": "开启后，即使某一页的视频全部已经下载过，也继续检查下一页，而不是在该页停止。手动执行时会弹出窗口要求选择。",
+      "key": "force",
+      "label": "全量请求（继续翻页）",
+      "description": "开启后，即使某一页没有新增记录（视频全部已存在），也继续请求下一页，直到没有更多页面，表示全量请求；不开启时遇到整页已存在即完成。手动执行时会弹出窗口要求选择。",
       "type": "boolean",
       "required": false
     }
@@ -106,7 +106,7 @@
         }
       ],
       "config": {
-        "code": "(function () {\nif (typeof config.username !== 'string') throw new Error('必须配置字符串 username');\nvar username = config.username.trim().replace(/^wxchannels:/, '').trim();\nif (!username || username.indexOf('REPLACE_') >= 0) throw new Error('请在自动化配置中填写创作者 username');\nif (!/@finder$/.test(username)) username += '@finder';\nvar url = (config.url || '').trim() || 'http://127.0.0.1:2022/api/channels/contact/feed/list';\nvar method = (config.method || 'GET').trim().toUpperCase() || 'GET';\nif (['GET', 'POST', 'PUT', 'PATCH', 'DELETE', 'HEAD', 'OPTIONS'].indexOf(method) < 0) throw new Error('列表接口 method 不支持');\nvar token = (config.token || '').trim();\nvar focus = input.focus === true;\nreturn {username: username, url: url, method: method, focus: focus, authentication: {type: token ? 'bearer' : 'none', token: token}};\n})()",
+        "code": "(function () {\nif (typeof config.username !== 'string') throw new Error('必须配置字符串 username');\nvar username = config.username.trim().replace(/^wxchannels:/, '').trim();\nif (!username || username.indexOf('REPLACE_') >= 0) throw new Error('请在自动化配置中填写创作者 username');\nif (!/@finder$/.test(username)) username += '@finder';\nvar url = (config.url || '').trim() || 'http://127.0.0.1:2022/api/channels/contact/feed/list';\nvar method = (config.method || 'GET').trim().toUpperCase() || 'GET';\nif (['GET', 'POST', 'PUT', 'PATCH', 'DELETE', 'HEAD', 'OPTIONS'].indexOf(method) < 0) throw new Error('列表接口 method 不支持');\nvar token = (config.token || '').trim();\nvar force = input.force === true;\nreturn {username: username, url: url, method: method, force: force, authentication: {type: token ? 'bearer' : 'none', token: token}};\n})()",
         "output_key": "creator"
       },
       "next_node_ids": [
@@ -124,7 +124,7 @@
       "config": {
         "variables": {
           "download_dir": "",
-          "focus": "{{output.validate.creator.focus}}",
+          "force": "{{output.validate.creator.force}}",
           "max_pages": 1000,
           "max_videos": 100000,
           "page_response": null,
@@ -710,7 +710,7 @@
         "condition_language": "js",
         "rules": [
           {
-            "condition": "global.scan_state.all_existing && !global.focus",
+            "condition": "global.scan_state.all_existing && !global.force",
             "target_id": "summary"
           },
           {
@@ -766,7 +766,7 @@
       "type": "JSCodeNode",
       "name": "增量同步与下载提交结果",
       "config": {
-        "code": "(function () {\nvar state = global.scan_state;\nreturn {username: output.validate.creator.username, pages: state.page, videos: Object.keys(state.seen_ids).length, checked: state.checked, submitted: state.submitted, skipped: state.skipped, stop_reason: state.all_existing && !global.focus ? 'all_existing' : 'no_more_pages', note: '已存在指已有下载任务；submitted 表示任务已启动，不表示文件已下载完成；非焦点模式遇到整页已存在即停止翻页'};\n})()",
+        "code": "(function () {\nvar state = global.scan_state;\nreturn {username: output.validate.creator.username, pages: state.page, videos: Object.keys(state.seen_ids).length, checked: state.checked, submitted: state.submitted, skipped: state.skipped, stop_reason: state.all_existing && !global.force ? 'all_existing' : 'no_more_pages', note: '已存在指已有下载任务；submitted 表示任务已启动，不表示文件已下载完成；非全量请求遇到整页已存在（没有新增记录）即完成'};\n})()",
         "output_key": "sync_summary"
       },
       "next_node_ids": [
@@ -793,7 +793,7 @@
       "type": "JSCodeNode",
       "name": "全部页面检查完成，汇总结果",
       "config": {
-        "code": "(function () {\nvar state = global.scan_state;\nreturn {username: output.validate.creator.username, pages: state.page, videos: Object.keys(state.seen_ids).length, checked: state.checked, submitted: state.submitted, skipped: state.skipped, stop_reason: state.all_existing && !global.focus ? 'all_existing' : 'no_more_pages', note: '已存在指已有下载任务；submitted 表示任务已启动，不表示文件已下载完成；非焦点模式遇到整页已存在即停止翻页'};\n})()",
+        "code": "(function () {\nvar state = global.scan_state;\nreturn {username: output.validate.creator.username, pages: state.page, videos: Object.keys(state.seen_ids).length, checked: state.checked, submitted: state.submitted, skipped: state.skipped, stop_reason: state.all_existing && !global.force ? 'all_existing' : 'no_more_pages', note: '已存在指已有下载任务；submitted 表示任务已启动，不表示文件已下载完成；非全量请求遇到整页已存在（没有新增记录）即完成'};\n})()",
         "output_key": "sync_summary"
       },
       "next_node_ids": [

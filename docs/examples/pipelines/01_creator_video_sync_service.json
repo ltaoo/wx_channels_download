@@ -11,7 +11,15 @@
       "initial_data": {}
     }
   ],
-  "context_schema": [],
+  "context_schema": [
+    {
+      "key": "force",
+      "label": "全量请求（继续翻页）",
+      "description": "开启后，即使某一页没有新增记录（视频全部已存在），也继续请求下一页，直到没有更多页面，表示全量请求；不开启时遇到整页已存在即完成。手动执行时会弹出窗口要求选择。",
+      "type": "boolean",
+      "required": false
+    }
+  ],
   "nodes": {
     "start": {
       "id": "start",
@@ -46,7 +54,7 @@
         }
       ],
       "config": {
-        "code": "(function () {\nif (typeof config.username !== 'string') throw new Error('必须配置字符串 username');\nvar username = config.username.trim().replace(/^wxchannels:/, '').trim();\nif (!username || username.indexOf('REPLACE_') >= 0) throw new Error('请在自动化配置中填写创作者 username');\nif (!/@finder$/.test(username)) username += '@finder';\nreturn {username: username};\n})()",
+        "code": "(function () {\nif (typeof config.username !== 'string') throw new Error('必须配置字符串 username');\nvar username = config.username.trim().replace(/^wxchannels:/, '').trim();\nif (!username || username.indexOf('REPLACE_') >= 0) throw new Error('请在自动化配置中填写创作者 username');\nif (!/@finder$/.test(username)) username += '@finder';\nvar force = input.force === true;\nreturn {username: username, force: force};\n})()",
         "output_key": "creator"
       },
       "next_node_ids": [
@@ -64,6 +72,7 @@
       "config": {
         "variables": {
           "download_dir": "",
+          "force": "{{output.validate.creator.force}}",
           "max_pages": 1000,
           "max_videos": 100000,
           "page_response": null,
@@ -289,7 +298,7 @@
         "condition_language": "js",
         "rules": [
           {
-            "condition": "global.scan_state.all_existing",
+            "condition": "global.scan_state.all_existing && !global.force",
             "target_id": "summary"
           },
           {
@@ -345,7 +354,7 @@
       "type": "JSCodeNode",
       "name": "增量同步与下载提交结果",
       "config": {
-        "code": "(function () {\nvar state = global.scan_state;\nreturn {username: output.validate.creator.username, pages: state.page, videos: Object.keys(state.seen_ids).length, checked: state.checked, submitted: state.submitted, skipped: state.skipped, stop_reason: state.all_existing ? 'all_existing' : 'no_more_pages', note: '已存在指已有下载任务；submitted 表示任务已启动，不表示文件已下载完成；遇到整页已存在即停止翻页'};\n})()",
+        "code": "(function () {\nvar state = global.scan_state;\nreturn {username: output.validate.creator.username, pages: state.page, videos: Object.keys(state.seen_ids).length, checked: state.checked, submitted: state.submitted, skipped: state.skipped, stop_reason: state.all_existing && !global.force ? 'all_existing' : 'no_more_pages', note: '已存在指已有下载任务；submitted 表示任务已启动，不表示文件已下载完成；非全量请求遇到整页已存在（没有新增记录）即完成'};\n})()",
         "output_key": "sync_summary"
       },
       "next_node_ids": [
@@ -372,7 +381,7 @@
       "type": "JSCodeNode",
       "name": "全部页面检查完成，汇总结果",
       "config": {
-        "code": "(function () {\nvar state = global.scan_state;\nreturn {username: output.validate.creator.username, pages: state.page, videos: Object.keys(state.seen_ids).length, checked: state.checked, submitted: state.submitted, skipped: state.skipped, stop_reason: state.all_existing ? 'all_existing' : 'no_more_pages', note: '已存在指已有下载任务；submitted 表示任务已启动，不表示文件已下载完成；遇到整页已存在即停止翻页'};\n})()",
+        "code": "(function () {\nvar state = global.scan_state;\nreturn {username: output.validate.creator.username, pages: state.page, videos: Object.keys(state.seen_ids).length, checked: state.checked, submitted: state.submitted, skipped: state.skipped, stop_reason: state.all_existing && !global.force ? 'all_existing' : 'no_more_pages', note: '已存在指已有下载任务；submitted 表示任务已启动，不表示文件已下载完成；非全量请求遇到整页已存在（没有新增记录）即完成'};\n})()",
         "output_key": "sync_summary"
       },
       "next_node_ids": [

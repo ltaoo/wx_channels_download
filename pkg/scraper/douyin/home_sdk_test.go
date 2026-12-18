@@ -2,13 +2,17 @@ package douyin
 
 import (
 	"encoding/json"
+	"errors"
 	"fmt"
 	"io"
 	"net/http"
+	"os"
 	"path/filepath"
 	"strings"
 	"testing"
+	"time"
 
+	"wx_channel/pkg/cache"
 	"wx_channel/pkg/cookies"
 )
 
@@ -193,6 +197,97 @@ func TestHomeAPISigningAndRetry(t *testing.T) {
 				t.Fatalf("invalid pagination: %+v", list)
 			}
 		})
+	}
+}
+
+func TestHomePaginatedFetchDoesNotServeStaleCacheOnAPIError(t *testing.T) {
+	registry, err := cache.NewProviderRegistry(t.TempDir())
+	if err != nil {
+		t.Fatal(err)
+	}
+	cache_provider, err := registry.Namespace("douyin_home_stale_test")
+	if err != nil {
+		t.Fatal(err)
+	}
+	client := NewClient("UIFID=fixture")
+	client.SetPersistentCache(cache_provider)
+	page_url := "https://www.douyin.com/user/owner"
+	stale_home := &HomeResult{
+		Contents: []HomeContent{{
+			ID:   "stale",
+			Type: "video",
+			URL:  "https://www.douyin.com/video/stale",
+			Raw:  json.RawMessage(`{"aweme_id":"stale"}`),
+		}},
+		NextMarker:      "123",
+		PaginationKnown: true,
+	}
+	if err := client.write_home_cache(page_url, stale_home); err != nil {
+		t.Fatal(err)
+	}
+	cache_path, err := cache_provider.Path(douyin_home_cache_path(page_url))
+	if err != nil {
+		t.Fatal(err)
+	}
+	stale_time := time.Now().Add(-time.Hour)
+	if err := os.Chtimes(cache_path, stale_time, stale_time); err != nil {
+		t.Fatal(err)
+	}
+	douyin_home_sdk_cache.Lock()
+	previous_sources := douyin_home_sdk_cache.sources
+	douyin_home_sdk_cache.sources = []string{test_home_bdms, test_home_security}
+	douyin_home_sdk_cache.Unlock()
+	t.Cleanup(func() {
+		douyin_home_sdk_cache.Lock()
+		douyin_home_sdk_cache.sources = previous_sources
+		douyin_home_sdk_cache.Unlock()
+	})
+	api_calls := 0
+	client.web.http_client = &http.Client{Transport: home_test_transport(func(req *http.Request) (*http.Response, error) {
+		if req.URL.Host != "www-hj.douyin.com" {
+			return nil, fmt.Errorf("unexpected request host %s", req.URL.Host)
+		}
+		api_calls++
+		return &http.Response{StatusCode: 403, Body: io.NopCloser(strings.NewReader("Forbidden")), Header: make(http.Header), Request: req}, nil
+	})}
+	if _, err := client.FetchHomeContentsPage(page_url, ""); err == nil {
+		t.Fatal("paginated fetch must surface works API errors instead of returning stale cache")
+	} else if !strings.Contains(err.Error(), "HTTP 403") {
+		t.Fatalf("unexpected error: %v", err)
+	}
+	if api_calls != 1 {
+		t.Fatalf("works API calls = %d, want 1", api_calls)
+	}
+}
+
+func TestHomeSigningTimeoutDoesNotClearSDKCache(t *testing.T) {
+	previous_timeout := douyin_home_sign_timeout
+	douyin_home_sign_timeout = time.Second
+	t.Cleanup(func() { douyin_home_sign_timeout = previous_timeout })
+	slow_bdms := `var bdms={init:function(){while(true){}}};`
+	douyin_home_sdk_cache.Lock()
+	previous_sources := douyin_home_sdk_cache.sources
+	douyin_home_sdk_cache.sources = []string{slow_bdms, test_home_security}
+	douyin_home_sdk_cache.Unlock()
+	t.Cleanup(func() {
+		douyin_home_sdk_cache.Lock()
+		douyin_home_sdk_cache.sources = previous_sources
+		douyin_home_sdk_cache.Unlock()
+	})
+	client := NewClient("UIFID=fixture")
+	client.web.http_client = &http.Client{Transport: home_test_transport(func(req *http.Request) (*http.Response, error) {
+		t.Errorf("unexpected network request during signing timeout: %s", req.URL)
+		return nil, fmt.Errorf("unexpected request")
+	})}
+	_, err := client.FetchHomeContentsPage("https://www.douyin.com/user/owner", "")
+	if err == nil || !errors.Is(err, err_home_sign_timeout) || !strings.Contains(err.Error(), "签名执行超时") {
+		t.Fatalf("expected signing timeout error, got %v", err)
+	}
+	douyin_home_sdk_cache.Lock()
+	sources := append([]string(nil), douyin_home_sdk_cache.sources...)
+	douyin_home_sdk_cache.Unlock()
+	if len(sources) != 2 || sources[0] != slow_bdms {
+		t.Fatal("signing timeout must not clear the shared SDK cache")
 	}
 }
 
