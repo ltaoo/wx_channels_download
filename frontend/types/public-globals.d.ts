@@ -170,6 +170,7 @@ type DownloadTaskTarget =
   | { id?: string | number; task_id?: string | number };
 
 interface DownloaderState {
+  server_mode: DLRef<boolean | null>;
   task_list: DLRefArray<DownloadTaskModelInstance>;
   tasks: DLRefArray<DownloadTaskModelInstance>;
   websocket_connected: DLRef<boolean>;
@@ -179,6 +180,7 @@ interface DownloaderState {
 }
 
 interface DownloaderMethods {
+  loadStatus(): Promise<{ data?: { server_mode: boolean }; error?: Error | null }>;
   create(
     input: unknown,
     options?: {
@@ -312,6 +314,25 @@ interface DownloadTaskResponse {
     msg: string;
   }[];
 }
+
+interface PageDependencies {
+  app: InstanceType<typeof Timeless.kit.ApplicationModel>;
+  tip: (options: { msg: string | string[]; type?: string }) => void;
+  client: InstanceType<typeof Timeless.kit.HttpClientCore>;
+  history: InstanceType<typeof Timeless.kit.HistoryCore>;
+  storage: InstanceType<typeof Timeless.kit.StorageCore>;
+}
+
+interface PageAsyncDependencies {
+  hlsPlayer: InstanceType<typeof Timeless.kit.HLSPlayerCore>;
+}
+
+type PageProps = import("@timeless/ui-primitive").PageProps<
+  PageDependencies,
+  PageAsyncDependencies
+> & {
+  view: import("@timeless/inner-kit").RouteViewCore;
+};
 
 interface Window {
   Timeless: typeof Timeless;

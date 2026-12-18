@@ -7,7 +7,6 @@
     "allowJs": true,
     "noEmit": true,
     "skipLibCheck": true,
-    "types": ["@timeless/inner-types/global"],
     "baseUrl": ".",
     "paths": {
       "@/*": ["./src/*"]
@@ -15,7 +14,8 @@
   },
   "include": [
     "src/**/*.js",
-    "types/**/*.d.ts"
+    "types/**/*.d.ts",
+    "../../timeless/packages/types/global.d.ts"
   ],
   "exclude": ["node_modules", "dist"]
 }

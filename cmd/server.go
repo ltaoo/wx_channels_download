@@ -77,6 +77,7 @@ func apply_server_config_defaults() {
 	if Cfg == nil {
 		return
 	}
+	Cfg.ServerMode = true
 	Cfg.Update("proxy.skipInstallRootCert", true)
 	Cfg.Update("proxy.enabled", false)
 	Cfg.Update("proxy.system", false)
