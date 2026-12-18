@@ -28,7 +28,13 @@ test("video preview renders the task's resolved local cover as its poster", asyn
   vm.runInContext(fs.readFileSync(path.join(root, "src/pages/preview.model.js"), "utf8")
     .replace(/^import .*;\n/gm, "").replace(/^export \{[\s\S]*?\};/gm, "").replace(/^export /gm, ""), context);
   const hlsPlayer = { onStateChange: () => () => {}, unmount() {}, mount() {} };
-  const model = context.PreviewViewModel({ client, hlsPlayer, tip() {}, embedded: true });
+  const deps = {
+    resolveAsync: async (key) => {
+      assert.equal(key, "hlsPlayer");
+      return hlsPlayer;
+    },
+  };
+  const model = context.PreviewViewModel({ client, deps, tip() {}, embedded: true });
   t.after(() => model.methods.destroy());
   await model.methods.loadTask(1);
   assert.equal(model.methods.videoPoster(), "/api/file?path=cover.jpg");

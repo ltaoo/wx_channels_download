@@ -170,6 +170,9 @@ function normalize_author_name(raw) {
   return name;
 }
 
+/**
+ * @param {PageProps} props
+ */
 function BrowseHistoryViewModel(props) {
   const PAGE_SIZE_DEFAULT = 50;
   const keyword_ = ref("");

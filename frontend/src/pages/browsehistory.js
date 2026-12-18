@@ -1,5 +1,8 @@
 import { BrowseHistoryViewModel } from "./browsehistory.model.js";
 
+/**
+ * @param {PageProps} props
+ */
 function BrowseHistoryPageView(props) {
   const vm$ = BrowseHistoryViewModel(props);
   return View(

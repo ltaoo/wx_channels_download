@@ -1259,14 +1259,6 @@
           ),
         {
           client: http_client,
-          process(result) {
-            server_mode_.as(
-              !result.error && typeof result.data?.server_mode === "boolean"
-                ? result.data.server_mode
-                : null,
-            );
-            return result;
-          },
         },
       ),
       download: {
@@ -1341,7 +1333,15 @@
     const ui = {};
     const methods = {
       create,
-      loadStatus: () => reqs.status.run(),
+      loadStatus: async () => {
+        const result = await reqs.status.run();
+        server_mode_.as(
+          !result.error && typeof result.data?.server_mode === "boolean"
+            ? result.data.server_mode
+            : null,
+        );
+        return result;
+      },
       list: refresh,
       refresh,
       loadPage: load_task_page,

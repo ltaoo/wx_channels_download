@@ -100,7 +100,7 @@ function AccountPageView(props) {
         tip: vm$.methods.tip,
         app: props.app,
         client: props.client,
-        hlsPlayer: props.hlsPlayer,
+        deps: props.deps,
         history: props.history,
         zIndex: 400,
       }),

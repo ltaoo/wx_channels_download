@@ -315,6 +315,25 @@ interface DownloadTaskResponse {
   }[];
 }
 
+interface PageDependencies {
+  app: InstanceType<typeof Timeless.kit.ApplicationModel>;
+  tip: (options: { msg: string | string[]; type?: string }) => void;
+  client: InstanceType<typeof Timeless.kit.HttpClientCore>;
+  history: InstanceType<typeof Timeless.kit.HistoryCore>;
+  storage: InstanceType<typeof Timeless.kit.StorageCore>;
+}
+
+interface PageAsyncDependencies {
+  hlsPlayer: InstanceType<typeof Timeless.kit.HLSPlayerCore>;
+}
+
+type PageProps = import("@timeless/ui-primitive").PageProps<
+  PageDependencies,
+  PageAsyncDependencies
+> & {
+  view: import("@timeless/inner-kit").RouteViewCore;
+};
+
 interface Window {
   Timeless: typeof Timeless;
   VirtualListView: typeof VirtualListView;

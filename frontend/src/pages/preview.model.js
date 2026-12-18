@@ -485,7 +485,6 @@ function normalize_zip_images(data) {
 
 function PreviewViewModel(props) {
   const platform = Timeless.getPlatform();
-  const hls_player$ = props.hlsPlayer;
   const task_ = ref(null);
   const loading_ = ref(false);
   const error_ = track_error(ref(""), props.tip);
@@ -509,6 +508,11 @@ function PreviewViewModel(props) {
   let zip_request_sequence = 0;
   let detail_task_id = "";
   let live_file = null;
+  let hls_player = null;
+  let hls_player_promise = null;
+  let unlisten_hls_player = null;
+  let live_mount_sequence = 0;
+  let destroyed = false;
   let html_reader_file = null;
   let html_reader_sequence = 0;
   let html_reader_abort_controller = null;
@@ -548,11 +552,46 @@ function PreviewViewModel(props) {
     onScroll: handle_text_scroll,
   });
 
-  const unlisten_hls_player = hls_player$.onStateChange((state) => {
-    live_playback_status_.as(state.status);
-    live_playback_message_.as(live_playback_message(state, live_file));
-    if (state.status === "error") props.tip({ msg: [live_playback_message_.value], type: "error" });
-  });
+  function attach_hls_player_listener(player) {
+    if (unlisten_hls_player || destroyed) return;
+    unlisten_hls_player = player.onStateChange((state) => {
+      live_playback_status_.as(state.status);
+      live_playback_message_.as(live_playback_message(state, live_file));
+      if (state.status === "error") props.tip({ msg: [live_playback_message_.value], type: "error" });
+    });
+  }
+
+  function ensure_hls_player() {
+    if (hls_player) return Promise.resolve(hls_player);
+    if (hls_player_promise) return hls_player_promise;
+    const deps = props.deps;
+    if (!deps || typeof deps.resolveAsync !== "function") {
+      return Promise.reject(new Error("未注册 HLS 播放器依赖"));
+    }
+    live_playback_status_.as("loading");
+    live_playback_message_.as("正在加载播放器…");
+    hls_player_promise = deps
+      .resolveAsync("hlsPlayer")
+      .then((player) => {
+        if (destroyed) return player;
+        hls_player = player;
+        attach_hls_player_listener(player);
+        return player;
+      })
+      .catch((error) => {
+        if (!destroyed) {
+          const message = error_message(error, "HLS 播放器加载失败");
+          live_playback_status_.as("error");
+          live_playback_message_.as(message);
+          props.tip({ msg: [message], type: "error" });
+        }
+        throw error;
+      })
+      .finally(() => {
+        hls_player_promise = null;
+      });
+    return hls_player_promise;
+  }
 
   function is_live_playback(file) {
     return Boolean(file && playback_url(file) && !file.exists);
@@ -563,17 +602,38 @@ function PreviewViewModel(props) {
   }
 
   function destroy_live_player() {
-    hls_player$.unmount();
+    live_mount_sequence += 1;
+    if (hls_player) {
+      hls_player.unmount();
+    }
     live_file = null;
   }
 
-  function mount_video(target, file, options) {
+  async function mount_video(target, file, options, is_current) {
     if (!should_use_stream_playback(file)) {
       destroy_live_player();
       return null;
     }
+    const sequence = ++live_mount_sequence;
     live_file = file;
-    return hls_player$.mount(target, {
+    live_playback_status_.as("loading");
+    live_playback_message_.as("正在加载播放器…");
+    const stale = () =>
+      destroyed ||
+      sequence !== live_mount_sequence ||
+      !is_current() ||
+      live_file !== file;
+    let player;
+    try {
+      player = await ensure_hls_player();
+    } catch {
+      if (live_file === file) {
+        live_file = null;
+      }
+      return null;
+    }
+    if (stale()) return null;
+    return player.mount(target, {
       url: playback_url(file),
       autoplay: Boolean(options && options.autoplay),
       terminal: ["error", "cancelled"].includes(file.status),
@@ -581,7 +641,7 @@ function PreviewViewModel(props) {
   }
 
   function unmount_video(session) {
-    if (!hls_player$.unmount(session)) return false;
+    if (!hls_player || !hls_player.unmount(session)) return false;
     live_file = null;
     return true;
   }
@@ -591,12 +651,24 @@ function PreviewViewModel(props) {
     const subtitle_error = track_error(ref(""), props.tip);
     let controller = null;
     let session = null;
+    let mount_token = 0;
     const player = {
       state: { tracks, subtitle_error },
       async mount(event) {
         player.unmount();
         video_players.add(player);
-        session = mount_video(event, file, options);
+        const token = ++mount_token;
+        const next_session = await mount_video(
+          event,
+          file,
+          options,
+          () => token === mount_token,
+        );
+        if (token !== mount_token) {
+          if (next_session !== null) unmount_video(next_session);
+          return;
+        }
+        session = next_session;
         const request = new AbortController();
         controller = request;
         const files = (task_.value?.files || []).filter(
@@ -668,6 +740,7 @@ function PreviewViewModel(props) {
         );
       },
       unmount() {
+        mount_token += 1;
         controller?.abort();
         controller = null;
         const previous_tracks = tracks.value;
@@ -1081,10 +1154,15 @@ function PreviewViewModel(props) {
       platform.patchBodyStyle({ overflow: "" });
     },
     destroy() {
+      destroyed = true;
+      live_mount_sequence += 1;
       for (const player of video_players) player.unmount();
       methods.closePreview();
       destroy_live_player();
-      unlisten_hls_player();
+      if (typeof unlisten_hls_player === "function") {
+        unlisten_hls_player();
+        unlisten_hls_player = null;
+      }
       text_scroll_view$.destroy?.();
       detail_request_sequence += 1;
       if (typeof detail_request.cancel === "function") detail_request.cancel();

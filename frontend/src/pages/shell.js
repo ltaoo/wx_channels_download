@@ -217,12 +217,7 @@ export default function SiderLayoutView(props) {
         },
         [
           Timeless.ui.KeepAliveSubViews({
-            app: props.app,
-            tip: props.tip,
-            client: props.client,
-            history: props.history,
-            hlsPlayer: props.hlsPlayer,
-            storage: props.storage,
+            deps: props.deps,
             view: props.view,
             views: props.views,
             placeholder: LoadingView,

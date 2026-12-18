@@ -272,7 +272,6 @@ export const http_client$ = new Timeless.kit.HttpClientCore({
   },
 });
 export const socket_client$ = new Timeless.kit.SocketClientCore();
-export const hls_player$ = new Timeless.kit.HLSPlayerCore();
 export const history$ = new Timeless.kit.HistoryCore({
   view: root_view_model,
   router: router$,
@@ -299,7 +298,6 @@ Timeless.web.provide_http_client(http_client$);
 Timeless.web.provide_socket_client(socket_client$, {
   WebSocket,
 });
-Timeless.web.provide_hls_player(hls_player$, { Hls: window.Hls });
 if (!window.dl$) {
   window.dl$ = window.DL({
     client: http_client$,
