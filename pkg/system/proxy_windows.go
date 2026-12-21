@@ -9,16 +9,39 @@ import (
 	"os/exec"
 	"strconv"
 	"strings"
+	"unsafe"
 
 	"golang.org/x/sys/windows"
 )
 
-var internet_set_option = windows.NewLazySystemDLL("wininet.dll").NewProc("InternetSetOptionW")
+var (
+	internet_set_option = windows.NewLazySystemDLL("wininet.dll").NewProc("InternetSetOptionW")
+	shell_execute_ex    = windows.NewLazySystemDLL("shell32.dll").NewProc("ShellExecuteExW")
+)
 
 const (
 	internet_option_refresh          = 37
 	internet_option_settings_changed = 39
+	see_mask_nocloseprocess          = 0x00000040
 )
+
+type shellExecuteInfo struct {
+	cbSize         uint32
+	fMask          uint32
+	hwnd           windows.Handle
+	lpVerb         *uint16
+	lpFile         *uint16
+	lpParameters   *uint16
+	lpDirectory    *uint16
+	nShow          int32
+	hInstApp       windows.Handle
+	lpIDList       uintptr
+	lpClass        *uint16
+	hkeyClass      windows.Handle
+	dwHotKey       uint32
+	hIconOrMonitor windows.Handle
+	hProcess       windows.Handle
+}
 
 func enable_proxy(args ProxySettings) error {
 	args = merge_default_settings(args)
@@ -59,7 +82,7 @@ func notify_proxy_settings_changed() error {
 
 // run_reg_command executes a "reg" command (e.g. "reg add ...").
 // If the direct call fails (e.g. due to group policy lock), it retries with
-// elevated privileges via PowerShell Start-Process -Verb RunAs -Wait.
+// elevated privileges via ShellExecuteExW ("runas") without relying on PowerShell.
 // This keeps the calling process (HTTP server) alive while only elevating
 // the individual registry operation through a UAC dialog.
 func run_reg_command(args ...string) error {
@@ -70,38 +93,69 @@ func run_reg_command(args ...string) error {
 		return nil
 	}
 
-	// Attempt 2: elevate just this reg command via PowerShell.
-	// Start-Process accepts -ArgumentList only once, so join the arguments into
-	// a single string, double-quoting each so reg.exe parses them correctly.
-	arg_list := strings.Join(quote_args(args), " ")
-	psCmd := "Start-Process -Verb RunAs -Wait -FilePath 'reg' -ArgumentList " + powershell_escape(arg_list)
-
-	psExec := exec.Command("powershell", "-NoProfile", "-Command", psCmd)
-	output2, err2 := psExec.CombinedOutput()
-	if err2 != nil {
+	// Attempt 2: elevate just this reg command via Win32 ShellExecuteExW.
+	if err2 := run_elevated_command("reg.exe", args...); err2 != nil {
 		return fmt.Errorf(
 			"普通执行失败: %s\n提权执行失败: %s",
 			strings.TrimSpace(string(output)),
-			strings.TrimSpace(string(output2)),
+			err2.Error(),
 		)
 	}
 	return nil
 }
 
-// powershell_escape wraps a string in single quotes for use in PowerShell
-// -ArgumentList, doubling any embedded single quotes per PS escaping rules.
-func powershell_escape(s string) string {
-	return "'" + strings.ReplaceAll(s, "'", "''") + "'"
-}
-
-// quote_args double-quotes each argument for Windows command-line parsing,
-// doubling any embedded double quotes.
-func quote_args(args []string) []string {
-	quoted := make([]string, len(args))
-	for i, arg := range args {
-		quoted[i] = `"` + strings.ReplaceAll(arg, `"`, `""`) + `"`
+func run_elevated_command(file string, args ...string) error {
+	if err := shell_execute_ex.Find(); err != nil {
+		return fmt.Errorf("failed to load ShellExecuteExW: %w", err)
 	}
-	return quoted
+	verbPtr, err := windows.UTF16PtrFromString("runas")
+	if err != nil {
+		return err
+	}
+	filePtr, err := windows.UTF16PtrFromString(file)
+	if err != nil {
+		return err
+	}
+	var paramsPtr *uint16
+	if len(args) > 0 {
+		paramsPtr, err = windows.UTF16PtrFromString(windows.ComposeCommandLine(args))
+		if err != nil {
+			return err
+		}
+	}
+
+	sei := shellExecuteInfo{
+		cbSize:       uint32(unsafe.Sizeof(shellExecuteInfo{})),
+		fMask:        see_mask_nocloseprocess,
+		lpVerb:       verbPtr,
+		lpFile:       filePtr,
+		lpParameters: paramsPtr,
+		nShow:        windows.SW_HIDE,
+	}
+	r1, _, callErr := shell_execute_ex.Call(uintptr(unsafe.Pointer(&sei)))
+	if r1 == 0 {
+		return fmt.Errorf("ShellExecuteExW failed: %w", callErr)
+	}
+	if sei.hProcess == 0 {
+		return nil
+	}
+	defer windows.CloseHandle(sei.hProcess)
+
+	waitEvent, waitErr := windows.WaitForSingleObject(sei.hProcess, windows.INFINITE)
+	if waitErr != nil {
+		return fmt.Errorf("WaitForSingleObject failed: %w", waitErr)
+	}
+	if waitEvent != windows.WAIT_OBJECT_0 {
+		return fmt.Errorf("unexpected WaitForSingleObject status: %d", waitEvent)
+	}
+	var exitCode uint32
+	if err := windows.GetExitCodeProcess(sei.hProcess, &exitCode); err != nil {
+		return fmt.Errorf("GetExitCodeProcess failed: %w", err)
+	}
+	if exitCode != 0 {
+		return fmt.Errorf("%s exited with code %d", file, exitCode)
+	}
+	return nil
 }
 
 func fetch_cur_proxy(args ProxySettings) (*ProxySettings, error) {

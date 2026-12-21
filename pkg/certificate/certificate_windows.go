@@ -3,58 +3,70 @@
 package certificate
 
 import (
+	"crypto/sha1"
+	"crypto/x509"
 	"errors"
 	"fmt"
 	"os"
 	"os/exec"
-	"strings"
+	"unsafe"
+
+	"golang.org/x/sys/windows"
 )
 
 func fetch_certificates() ([]Certificate, error) {
-	// PowerShell 2.0 compatible command
-	cmd := "Get-ChildItem Cert:\\LocalMachine\\Root | ForEach-Object { $_.Thumbprint + \"###\" + $_.Subject }"
-	ps := exec.Command("powershell.exe", "-NoProfile", "-Command", cmd)
-	output, err2 := ps.CombinedOutput()
-	if err2 != nil {
-		return nil, fmt.Errorf("获取证书时发生错误，%v\n", err2.Error())
+	rootStorePtr, err := windows.UTF16PtrFromString("ROOT")
+	if err != nil {
+		return nil, fmt.Errorf("获取证书时发生错误，%v\n", err)
 	}
+	store, err := windows.CertOpenStore(
+		windows.CERT_STORE_PROV_SYSTEM,
+		0,
+		0,
+		windows.CERT_SYSTEM_STORE_LOCAL_MACHINE|windows.CERT_STORE_READONLY_FLAG,
+		uintptr(unsafe.Pointer(rootStorePtr)),
+	)
+	if err != nil {
+		return nil, fmt.Errorf("获取证书时发生错误，%v\n", err)
+	}
+	defer windows.CertCloseStore(store, 0)
 
 	var certificates []Certificate
-	lines := strings.Split(string(output), "\n")
-	for _, line := range lines {
-		line = strings.TrimSpace(line)
-		if line == "" {
-			continue
+	var prev *windows.CertContext
+	for {
+		ctx, err := windows.CertEnumCertificatesInStore(store, prev)
+		if err != nil {
+			if errors.Is(err, windows.Errno(windows.CRYPT_E_NOT_FOUND)) {
+				break
+			}
+			return nil, fmt.Errorf("获取证书时发生错误，%v\n", err)
 		}
-		parts := strings.SplitN(line, "###", 2)
-		if len(parts) < 2 {
-			continue
+		if ctx == nil {
+			break
 		}
-		thumbprint := parts[0]
-		subject_str := parts[1]
+		prev = ctx
+
+		raw := unsafe.Slice(ctx.EncodedCert, ctx.Length)
+		sum := sha1.Sum(raw)
+		thumbprint := fmt.Sprintf("%X", sum)
 
 		subj := CertificateSubject{}
-		pairs := strings.Split(subject_str, ",")
-		for _, p := range pairs {
-			kv := strings.SplitN(strings.TrimSpace(p), "=", 2)
-			if len(kv) != 2 {
-				continue
+		if parsed, parseErr := x509.ParseCertificate(raw); parseErr == nil {
+			subj.CN = parsed.Subject.CommonName
+			if len(parsed.Subject.OrganizationalUnit) > 0 {
+				subj.OU = parsed.Subject.OrganizationalUnit[0]
 			}
-			key := kv[0]
-			value := kv[1]
-			switch key {
-			case "CN":
-				subj.CN = value
-			case "OU":
-				subj.OU = value
-			case "O":
-				subj.O = value
-			case "L":
-				subj.L = value
-			case "S":
-				subj.S = value
-			case "C":
-				subj.C = value
+			if len(parsed.Subject.Organization) > 0 {
+				subj.O = parsed.Subject.Organization[0]
+			}
+			if len(parsed.Subject.Locality) > 0 {
+				subj.L = parsed.Subject.Locality[0]
+			}
+			if len(parsed.Subject.Province) > 0 {
+				subj.S = parsed.Subject.Province[0]
+			}
+			if len(parsed.Subject.Country) > 0 {
+				subj.C = parsed.Subject.Country[0]
 			}
 		}
 		certificates = append(certificates, Certificate{
@@ -66,7 +78,7 @@ func fetch_certificates() ([]Certificate, error) {
 }
 
 func install_certificate(cert_data []byte) error {
-	cert_file, err := os.CreateTemp("", "SunnyNet.cer")
+	cert_file, err := os.CreateTemp("", "wx_channels_download-*.cer")
 	if err != nil {
 		return fmt.Errorf("没有创建证书的权限，%v\n", err.Error())
 	}
@@ -101,8 +113,6 @@ func check_certificate_data_trusted(cert_data []byte, _ string) (bool, error) {
 }
 
 func uninstall_certificate(name string) error {
-	fmt.Println(name)
-	// Remove-Item "Cert:\LocalMachine\Root\D70CD039051F77C30673B8209FC15EFA650ED52C"
 	certificates, err := fetch_certificates()
 	if err != nil {
 		return err
@@ -117,9 +127,8 @@ func uninstall_certificate(name string) error {
 	if matched == nil {
 		return errors.New("没有找到要删除的证书")
 	}
-	cmd := fmt.Sprintf("Get-ChildItem Cert:\\LocalMachine\\Root\\%v | Remove-Item", matched.Thumbprint)
-	ps := exec.Command("powershell.exe", "-NoProfile", "-Command", cmd)
-	output, err2 := ps.CombinedOutput()
+	cmd := exec.Command("certutil", "-delstore", "Root", matched.Thumbprint)
+	output, err2 := cmd.CombinedOutput()
 	if err2 != nil {
 		return fmt.Errorf("删除证书时发生错误，%v\n", string(output))
 	}
