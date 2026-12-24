@@ -2,7 +2,6 @@ package wxchannels
 
 import (
 	"context"
-	"errors"
 	"fmt"
 	"os"
 	"os/exec"
@@ -10,78 +9,85 @@ import (
 	"strings"
 	"time"
 
+	"github.com/fatih/color"
 	"github.com/rs/zerolog"
 )
 
-func wechat_cache_in_use(ctx context.Context) (bool, error) {
+type wechat_client struct {
+	name string
+	home string
+}
+
+func (c wechat_client) profiles_root() string {
+	return filepath.Join(c.home, "Library", "Containers", "com.tencent.xin"+c.name, "Data", "Documents", "app_data", "radium", "web", "profiles")
+}
+
+// Both apps have identically named processes. Match the enclosing app bundle,
+// including Chromium helpers that can outlive the main process.
+func (c wechat_client) in_use(processes string) bool {
+	for _, path := range strings.Split(processes, "\n") {
+		if strings.Contains(path, "/"+c.name+".app/Contents/MacOS/") ||
+			(c.name == "WeChat" && strings.Contains(path, "/微信.app/Contents/MacOS/")) {
+			return true
+		}
+	}
+	return false
+}
+
+func (c wechat_client) cache_in_use(ctx context.Context) (bool, error) {
 	check_ctx, cancel := context.WithTimeout(ctx, 3*time.Second)
 	defer cancel()
-	// Include Chromium helpers, which can outlive the main WeChat process.
-	err := exec.CommandContext(check_ctx, "pgrep", "-x", "WeChat|WeChatAppEx.*").Run()
-	if check_ctx.Err() != nil {
-		return false, check_ctx.Err()
-	}
-	if err == nil {
-		return true, nil
-	}
-	var exit_err *exec.ExitError
-	if errors.As(err, &exit_err) && exit_err.ExitCode() == 1 {
-		return false, nil
-	}
-	return false, fmt.Errorf("检查微信进程失败: %w", err)
-}
-
-func liteapp_cache_profiles_root() (string, error) {
-	home_dir, err := os.UserHomeDir()
+	output, err := exec.CommandContext(check_ctx, "/bin/ps", "-axww", "-o", "comm=").Output()
 	if err != nil {
-		return "", err
+		return false, fmt.Errorf("检查微信进程失败: %w", err)
 	}
-	return filepath.Join(home_dir, "Library", "Containers", "com.tencent.xinWeChat", "Data", "Documents", "app_data", "radium", "web", "profiles"), nil
+	return c.in_use(string(output)), nil
 }
 
-// StartLiteAppCacheCleanup runs after the proxy starts so a subsequent SDK request receives the loader.
-// The cache is keyed on the installed WeChat version; fallback_version (the
-// downloader's own version) is used only when WeChat cannot be located.
 func StartLiteAppCacheCleanup(ctx context.Context, fallback_version string, logger *zerolog.Logger) {
-	version, err := wechat_app_version(ctx)
-	if err != nil || version == "" {
-		logger.Debug().Err(err).Msg("failed to detect WeChat version, falling back to the application version for the LiteApp SDK cache marker")
-		version = fallback_version
+	home, err := os.UserHomeDir()
+	if err != nil {
+		color.Yellow("无法检查微信 LiteApp SDK 缓存：%v", err)
+		return
 	}
-	start_liteapp_cache_cleanup(ctx, version, logger, liteapp_cache_profiles_root, wechat_cache_in_use, prepare_liteapp_sdk_cache)
-}
-
-// wechat_app_version reads the installed WeChat version from its app bundle.
-func wechat_app_version(ctx context.Context) (string, error) {
-	bundles := []string{"/Applications/WeChat.app", "/Applications/微信.app"}
-	if home_dir, err := os.UserHomeDir(); err == nil {
-		bundles = append(bundles,
-			filepath.Join(home_dir, "Applications", "WeChat.app"),
-			filepath.Join(home_dir, "Applications", "微信.app"),
-		)
-	}
-	var last_err error
-	for _, bundle := range bundles {
-		plist := filepath.Join(bundle, "Contents", "Info.plist")
-		if _, err := os.Stat(plist); err != nil {
-			last_err = err
+	for _, name := range []string{"WeChat", "WeChat2"} {
+		client := wechat_client{name: name, home: home}
+		root := client.profiles_root()
+		if _, err := os.Lstat(root); os.IsNotExist(err) {
 			continue
 		}
-		for _, key := range []string{"WeChatBundleVersion", "CFBundleShortVersionString"} {
-			version, err := plutil_string(ctx, key, plist)
-			if err == nil && version != "" {
-				return version, nil
+		version := client.version(ctx, []string{"/Applications", filepath.Join(home, "Applications")})
+		if version == "" {
+			version = fallback_version
+			logger.Debug().Str("client", name).Msg("using downloader version for LiteApp cache")
+		}
+		start_liteapp_cache_cleanup(ctx, name, version, logger, root, client.cache_in_use, prepare_liteapp_sdk_cache)
+	}
+}
+
+func (c wechat_client) version(ctx context.Context, dirs []string) string {
+	names := []string{c.name}
+	if c.name == "WeChat" {
+		names = append(names, "微信")
+	}
+	for _, dir := range dirs {
+		for _, name := range names {
+			plist := filepath.Join(dir, name+".app", "Contents", "Info.plist")
+			if _, err := os.Stat(plist); err != nil {
+				continue
 			}
-			if err != nil {
-				last_err = err
+			id, err := plutil_string(ctx, "CFBundleIdentifier", plist)
+			if err != nil || id != "com.tencent.xin"+c.name {
+				continue
+			}
+			for _, key := range []string{"WeChatBundleVersion", "CFBundleShortVersionString"} {
+				if version, err := plutil_string(ctx, key, plist); err == nil && version != "" {
+					return version
+				}
 			}
 		}
-		return "", fmt.Errorf("读取微信版本失败: %s", plist)
 	}
-	if last_err == nil {
-		last_err = errors.New("未找到微信应用")
-	}
-	return "", last_err
+	return ""
 }
 
 func plutil_string(ctx context.Context, key, plist string) (string, error) {

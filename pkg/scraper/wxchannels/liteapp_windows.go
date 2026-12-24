@@ -13,6 +13,7 @@ import (
 	"golang.org/x/sys/windows"
 	"golang.org/x/sys/windows/registry"
 
+	"github.com/fatih/color"
 	"github.com/rs/zerolog"
 )
 
@@ -68,7 +69,12 @@ func StartLiteAppCacheCleanup(ctx context.Context, fallback_version string, logg
 		logger.Debug().Err(err).Msg("failed to detect WeChat version, falling back to the application version for the LiteApp SDK cache marker")
 		version = fallback_version
 	}
-	start_liteapp_cache_cleanup(ctx, version, logger, liteapp_cache_profiles_root, wechat_cache_in_use, prepare_liteapp_sdk_cache_when_idle)
+	root, err := liteapp_cache_profiles_root()
+	if err != nil {
+		color.Yellow("无法检查微信 LiteApp SDK 缓存：%v", err)
+		return
+	}
+	start_liteapp_cache_cleanup(ctx, "微信", version, logger, root, wechat_cache_in_use, prepare_liteapp_sdk_cache_when_idle)
 }
 
 // wechat_app_version reads the installed WeChat/Weixin executable's file version.
