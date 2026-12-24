@@ -1,6 +1,7 @@
 package wxchannels
 
 import (
+	"bytes"
 	"context"
 	_ "embed"
 	"encoding/binary"
@@ -160,6 +161,12 @@ func new_liteapp_runtime(page_plugin *echo.Plugin, logger *zerolog.Logger, inlin
 				last_status = string(body)
 				mutex.Unlock()
 				logger.Info().RawJSON("status", body).Msg("LiteApp rewrite status")
+				switch status.Stage {
+				case "ready":
+					color.Green("微信视频号页面已确认注入，接口 %d，视频详情事件 %d。", status.Methods, status.DetailEvents)
+				case "failed":
+					color.Yellow("微信视频号页面报告注入失败，请检查微信版本并重新打开视频号。")
+				}
 			}
 			if ctx.Req.Method == http.MethodGet || ctx.Req.Method == http.MethodPost {
 				mutex.Lock()
@@ -188,33 +195,32 @@ type liteapp_cache_result struct {
 // version identifies the installed WeChat build; when it changes the cache is
 // cleared again so the freshly cached SDK is served through the proxy.
 func start_liteapp_cache_cleanup(
-	ctx context.Context, version string, logger *zerolog.Logger,
-	profiles_root_path func() (string, error),
+	ctx context.Context, client, version string, logger *zerolog.Logger,
+	profiles_root string,
 	cache_in_use func(context.Context) (bool, error),
 	prepare_cache_for_platform func(string, func() (bool, error)) (liteapp_cache_result, error),
 ) {
-	profiles_root, err := profiles_root_path()
-	if err != nil {
-		color.Yellow("无法检查微信 LiteApp SDK 缓存：%v", err)
-		return
-	}
 	is_running := func() (bool, error) { return cache_in_use(ctx) }
 	prepare_unversioned := func() (liteapp_cache_result, error) {
-		spinner, _ := pterm.DefaultSpinner.WithRemoveWhenDone(true).Start("正在处理 LiteApp SDK 缓存...")
+		spinner, _ := pterm.DefaultSpinner.WithRemoveWhenDone(true).Start("正在处理 " + client + " LiteApp SDK 缓存...")
 		result, err := prepare_cache_for_platform(profiles_root, is_running)
 		spinner.Stop()
 		return result, err
 	}
 	prepare_cache := func() (liteapp_cache_result, error) {
-		return prepare_liteapp_sdk_cache_for_version(profiles_root, version, prepare_unversioned)
+		return prepare_liteapp_sdk_cache_for_version(profiles_root, client, version, prepare_unversioned)
 	}
 	report := func(result liteapp_cache_result, err error) {
 		for _, backup_dir := range result.backup_dirs {
-			color.Green("已移走微信 LiteApp SDK 缓存，备份：%s", backup_dir)
+			color.Green("%s 已移走 LiteApp SDK 缓存，备份：%s", client, backup_dir)
 			logger.Info().Str("backup_dir", backup_dir).Msg("moved WeChat LiteApp SDK cache")
 		}
 		if err != nil && ctx.Err() == nil {
-			color.Yellow("微信 LiteApp SDK 缓存处理未完成：%v", err)
+			if runtime.GOOS == "darwin" && errors.Is(err, os.ErrPermission) {
+				color.Yellow("%s 无法访问缓存目录，请检查启动下载器的应用是否有访问微信数据的权限，授权后重新启动下载器。", client)
+			} else {
+				color.Yellow("%s LiteApp SDK 缓存处理未完成：%v", client, err)
+			}
 			logger.Warn().Err(err).Msg("failed to prepare WeChat LiteApp SDK cache")
 		}
 	}
@@ -223,7 +229,7 @@ func start_liteapp_cache_cleanup(
 	if !result.deferred {
 		return
 	}
-	color.Yellow("微信仍在运行。请完全退出微信，应用会自动检查并备份移走 LiteApp SDK 缓存（缓存目录：%s）\n看到处理完成提示后再打开微信。", profiles_root)
+	color.Yellow("%s 仍在运行。请完全退出该客户端，等待 LiteApp SDK 缓存备份完成后再打开。", client)
 	go func() {
 		ticker := time.NewTicker(2 * time.Second)
 		defer ticker.Stop()
@@ -244,7 +250,7 @@ func start_liteapp_cache_cleanup(
 				report(result, err)
 				if !result.deferred {
 					if err == nil {
-						color.Green("微信 LiteApp SDK 缓存检查完成，可以重新打开微信。")
+						color.Green("%s LiteApp SDK 缓存检查完成，可以重新打开。", client)
 					}
 					return
 				}
@@ -253,9 +259,8 @@ func start_liteapp_cache_cleanup(
 	}()
 }
 
-// The marker belongs to the WeChat profiles, so changing the downloader's work
-// directory does not cause another cleanup of the same cache for this version.
-func prepare_liteapp_sdk_cache_for_version(profiles_root, version string, prepare func() (liteapp_cache_result, error)) (liteapp_cache_result, error) {
+// Keep the marker independent of the downloader's working directory.
+func prepare_liteapp_sdk_cache_for_version(profiles_root, client, version string, prepare func() (liteapp_cache_result, error)) (liteapp_cache_result, error) {
 	version = strings.TrimSpace(version)
 	if version == "" {
 		return liteapp_cache_result{}, fmt.Errorf("empty WeChat version for LiteApp SDK cache cleanup")
@@ -264,7 +269,23 @@ func prepare_liteapp_sdk_cache_for_version(profiles_root, version string, prepar
 	if err != nil || !valid {
 		return liteapp_cache_result{}, err
 	}
-	version_path := filepath.Join(profiles_root, liteapp_cache_version_filename)
+	marker_dir := profiles_root
+	if runtime.GOOS == "darwin" {
+		// macOS can restrict access to another app's container by launcher.
+		// Store each client's marker outside its container.
+		cache_dir, err := os.UserCacheDir()
+		if err != nil {
+			return liteapp_cache_result{}, err
+		}
+		marker_dir = filepath.Join(cache_dir, "wx_channels_download", client)
+		if err := os.MkdirAll(marker_dir, 0700); err != nil {
+			return liteapp_cache_result{}, err
+		}
+		if valid, err := liteapp_cache_directory(marker_dir); err != nil || !valid {
+			return liteapp_cache_result{}, err
+		}
+	}
+	version_path := filepath.Join(marker_dir, liteapp_cache_version_filename)
 	file, err := open_liteapp_cache_file(version_path)
 	if err != nil && !os.IsNotExist(err) {
 		return liteapp_cache_result{}, err
@@ -276,7 +297,17 @@ func prepare_liteapp_sdk_cache_for_version(profiles_root, version string, prepar
 			return liteapp_cache_result{}, err
 		}
 		if strings.TrimSpace(string(data)) == version {
-			return liteapp_cache_result{}, nil
+			if runtime.GOOS != "darwin" {
+				return liteapp_cache_result{}, nil
+			}
+			info, err := os.Stat(version_path)
+			if err != nil {
+				return liteapp_cache_result{}, err
+			}
+			changed, err := liteapp_cache_changed_since(profiles_root, info.ModTime())
+			if err != nil || !changed {
+				return liteapp_cache_result{}, err
+			}
 		}
 	}
 	result, err := prepare()
@@ -286,6 +317,37 @@ func prepare_liteapp_sdk_cache_for_version(profiles_root, version string, prepar
 	// Commit only a completed scan/cleanup. Failures and process-exit waits must
 	// remain retryable on the next attempt, including when no marker existed yet.
 	return result, write_liteapp_cache_version(version_path, version)
+}
+
+// A direct request can repopulate the SDK even without a WeChat upgrade.
+// Check directory metadata first to avoid reading every cache entry on startup.
+func liteapp_cache_changed_since(root string, checked time.Time) (bool, error) {
+	profiles, err := os.ReadDir(root)
+	if err != nil {
+		return false, err
+	}
+	for _, profile := range profiles {
+		if !profile.IsDir() {
+			continue
+		}
+		dir := filepath.Join(root, profile.Name(), "Cache")
+		for _, path := range []string{dir, filepath.Join(dir, "Cache_Data"), filepath.Join(dir, "Cache_Data", "index")} {
+			info, err := os.Lstat(path)
+			if os.IsNotExist(err) {
+				break
+			}
+			if err != nil {
+				return false, err
+			}
+			if info.Mode()&os.ModeSymlink != 0 {
+				break
+			}
+			if info.ModTime().After(checked) {
+				return true, nil
+			}
+		}
+	}
+	return false, nil
 }
 
 func write_liteapp_cache_version(path, version string) error {
@@ -457,7 +519,20 @@ func liteapp_sdk_cache_matches(path string) (bool, error) {
 		}
 		return false, err
 	}
-	return liteapp_sdk_cache_key_matches(key), nil
+	if !liteapp_sdk_cache_key_matches(key) {
+		return false, nil
+	}
+	if runtime.GOOS == "darwin" {
+		// The downloader emits an uncompressed inline runtime or dev loader.
+		body, err := io.ReadAll(io.LimitReader(file, 2<<20))
+		if err != nil {
+			return false, err
+		}
+		if bytes.Contains(body, []byte("__wxchannels_liteapp_rewrite__")) || bytes.Contains(body, []byte("wxchannels-liteapp-runtime")) {
+			return false, nil
+		}
+	}
+	return true, nil
 }
 
 func liteapp_sdk_cache_key_matches(key []byte) bool {

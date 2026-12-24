@@ -441,6 +441,11 @@ func Start(cfg *config.Config) error {
 			interceptor_srv.SetProxyDevice(proxy_service)
 		}
 
+		if !buildtags.UsingSunnyNet && !interceptor_srv.ProxyTun() && interceptor_srv.ProxySetSystem() {
+			if conflict, err := system.ProxyConflict(proxy_service, interceptor_srv.Addr(), true); err == nil && conflict != "" {
+				color.Yellow("启动前检测到其他系统代理：%s。请确认 Clash 等代理软件不会覆盖下载器的设置。", conflict)
+			}
+		}
 		if err := interceptor_srv.Start(); err != nil {
 			cleanup()
 			return fmt.Errorf("failed to start proxy service: %w", err)
@@ -448,6 +453,7 @@ func Start(cfg *config.Config) error {
 		color.Green(fmt.Sprintf("Proxy service started successfully, address: %v", http_service_url(interceptor_srv.Addr())))
 		if adapter.Get("wxchannels") != nil {
 			wxchannels.StartLiteAppCacheCleanup(ctx, cfg.Version, logger)
+			color.Cyan("等待微信视频号页面确认注入，请重新打开视频号。")
 		}
 
 		if !buildtags.UsingSunnyNet {
@@ -467,9 +473,28 @@ func Start(cfg *config.Config) error {
 					color.Green("System proxy has been set to the proxy service address")
 				}
 				color.Green("Please open the page you want to download")
-				has_changed := false
 				expected_addr := interceptor_srv.Addr()
+				check_proxy := func(previous string) string {
+					if !interceptor_srv.ProxySetSystem() {
+						return ""
+					}
+					conflict, err := system.ProxyConflict(interceptor_srv.ProxyDevice(), expected_addr, false)
+					if err != nil {
+						logger.Warn().Err(err).Msg("failed to read system proxy")
+						return previous
+					}
+					if conflict != previous {
+						if conflict != "" {
+							color.Yellow("系统代理可能冲突：%s。请确认微信流量经过 %s，检查 Clash、VPN 或自动代理设置。", conflict, expected_addr)
+						} else {
+							color.Green("系统代理已恢复到 %s，请重新打开视频号。", expected_addr)
+						}
+					}
+					return conflict
+				}
+				initial := check_proxy("")
 				go func() {
+					previous := initial
 					ticker := time.NewTicker(10 * time.Second)
 					defer ticker.Stop()
 					for {
@@ -477,23 +502,7 @@ func Start(cfg *config.Config) error {
 						case <-ctx.Done():
 							return
 						case <-ticker.C:
-							if !interceptor_srv.ProxySetSystem() {
-								has_changed = false
-								continue
-							}
-							// Poll the same network service the proxy was written to; with an empty
-							// Device this would inspect the fallback service instead and never notice
-							// a change.
-							cur, err := system.FetchCurProxy(system.ProxySettings{Device: interceptor_srv.ProxyDevice()})
-							if err != nil || cur == nil {
-								continue
-							}
-							if cur.Hostname+":"+cur.Port != expected_addr {
-								if !has_changed {
-									color.Red("\nSystem proxy has been modified, please restart the downloader")
-								}
-								has_changed = true
-							}
+							previous = check_proxy(previous)
 						}
 					}
 				}()
