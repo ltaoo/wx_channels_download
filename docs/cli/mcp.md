@@ -51,7 +51,7 @@ http://127.0.0.1:2022/mcp
 
 ## Worker 部署
 
-`deploy_sph_worker` 不接收 Cloudflare Token、Cookie 等敏感参数，而是读取应用配置中的 `cloudflare.accountId`、`cloudflare.apiToken`、`cloudflare.sphWorkerName`、`cloudflare.sphCookie` 和 `cloudflare.sphCredential`。它会部署或覆盖同名远端 Worker，调用前必须获得用户确认。`get_config` 可用时，可先用它检查这些字段的 `configured` 状态；敏感字段不会返回明文。
+`deploy_sph_worker` 不接收 Cloudflare Token、Cookie 等敏感参数，而是读取应用配置中的 `cloudflare.accountId`、`cloudflare.apiToken`、`cloudflare.sphWorkerName` 和 `cloudflare.sphCredential`，以及可选的 `cloudflare.sphCookie` 和自动同步配置。它会部署或覆盖同名远端 Worker，调用前必须获得用户确认。`get_config` 可用时，可先用它检查这些字段的 `configured` 状态；敏感字段不会返回明文。
 
 ## 微信视频号工具
 

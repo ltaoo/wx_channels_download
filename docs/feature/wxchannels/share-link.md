@@ -20,7 +20,7 @@ title: 分享链接解析
 
 ```yaml
 cloudflare:
-  sphCookie: "hy_token=替换为你的实际值"
+  sphCookie: "hy_token=替换为令牌值; hy_user=替换为用户值"
 ```
 
 仅在本机使用元宝解析时，无需填写 Cloudflare 账号、API Token 或 Worker 访问凭证。下载器会优先读取 `cookies.json` 中匹配 `.tencent.com` 域的 Cookie，未找到时使用 `cloudflare.sphCookie`。
@@ -29,7 +29,7 @@ cloudflare:
 
 这里的 Cookie 来自[腾讯元宝网页版](https://yuanbao.tencent.com/)，需要先登录元宝账号。
 
-根据 [issue #583 的说明](https://github.com/ltaoo/wx_channels_download/issues/583#issuecomment-6207966324)，实际有用的字段是 **`hy_token`**。可以复制元宝的完整 Cookie，不需要逐个筛选 `_ga` 等字段。
+请同时复制同一次登录的 `hy_token` 和 `hy_user`。只提供 `hy_token` 时元宝可能返回 HTTP 401。
 
 ### 方法一：使用插件复制
 
@@ -38,25 +38,24 @@ cloudflare:
 3. 打开插件面板，选中需要复制的元宝 Cookie，点击「复制已选」。
 4. 将复制的内容粘贴到 `config.yaml` 的 `cloudflare.sphCookie` 中。
 
-完整 Cookie 的配置格式如下，其中所有值都需要替换为你自己的值：
+Cookie 的配置格式如下，其中所有值都需要替换为你自己的值：
 
 ```yaml
 cloudflare:
-  sphCookie: "_ga=xxx; _ga_6P1G7NCG3R=xxx; hy_token=xxx"
+  sphCookie: "hy_token=xxx; hy_user=yyy"
 ```
 
 ### 方法二：使用开发者工具复制
 
 1. 登录元宝网页版后，打开浏览器开发者工具。
 2. 切换到「应用 / Application」→「存储 / Storage」→「Cookie / Cookies」，选择元宝站点。
-3. 找到名称为 `hy_token` 的 Cookie，复制它的值，按 `hy_token=实际值` 的形式填写 `sphCookie`。
+3. 找到 `hy_token` 和 `hy_user`，按 `hy_token=令牌值; hy_user=用户值` 的形式填写 `sphCookie`。
 
 也可以在「网络 / Network」中找到发送到 `yuanbao.tencent.com` 且带有 Cookie 的请求，复制「请求标头 / Request Headers」里的完整 `Cookie` 值。
 
 填写时注意：
 
 - 内容应为 `名称=值; 名称=值`，不要带上 `Cookie:` 前缀，也不要粘贴 JSON、整个请求或 `Set-Cookie` 响应头。
-- 如果只复制 `hy_token` 的值，记得在前面加上 `hy_token=`。
 - 已有 `cloudflare:` 配置时，在同一个配置块内补充字段，不要重复添加顶层 `cloudflare:`。
 - Cookie 属于登录凭证，请勿提交到仓库或公开粘贴到 issue 中。
 
@@ -79,7 +78,7 @@ cloudflare:
   accountId: "your-cloudflare-account-id"
   apiToken: "your-cloudflare-api-token"
   sphWorkerName: "sph"
-  sphCookie: "hy_token=替换为你的实际值"
+  sphCookie: "hy_token=替换为令牌值; hy_user=替换为用户值"
   sphCredential: "替换为你自己设置的访问密码"
 ```
 
@@ -88,7 +87,7 @@ cloudflare:
 | `accountId` | Cloudflare 账户 ID，可在 Workers 页面找到 |
 | `apiToken` | 用于上传 Worker 的 Cloudflare API Token |
 | `sphWorkerName` | 自定义 Worker 名称，例如 `sph`；再次部署会更新同名 Worker |
-| `sphCookie` | 上一节获取的元宝 Cookie，也可以填写完整 Cookie |
+| `sphCookie` | 手动填写元宝 Cookie，使用插件同步时可留空 |
 | `sphCredential` | 自己设置的非空访问密码，用于保护查询 API；与元宝 Cookie、Cloudflare API Token 无关 |
 
 ### 2. 执行部署命令
@@ -123,15 +122,14 @@ macOS / Linux：
 Cookie 可能过期，请以实际解析结果为准。失效后重新登录元宝，按[获取元宝 Cookie](#cookie)的步骤复制新值。
 
 - **本机使用**：更新 `config.yaml` 的 `cloudflare.sphCookie`，保存后重启下载器。如果使用了 `cookies.json`，也需要更新其中的元宝 Cookie，避免继续优先读取旧值。
-- **Worker 使用**：更新 `config.yaml` 的 `cloudflare.sphCookie` 后重新执行 `deploy sph`；也可以直接在 Cloudflare 对应 Worker 的变量设置中更新 `COOKIE` 并部署生效。仅修改本地文件不会自动更新已部署的 Worker。
-
-Worker 中的 `COOKIE` 对应 `sphCookie`，`ACCESS_CREDENTIAL` 对应 `sphCredential`。如果直接修改了 Worker 变量，也应同步修改本地配置，避免下次部署覆盖新值。
+- **Worker 自动同步**可以按[自动同步元宝 Cookie](../../cli/deploy.md#自动同步元宝-cookie)配置 dm-extension。重新登录元宝后，等待下一次同步或点击「保存并同步当前」，无需再次部署。
+- **Worker 手动更新**适用于未启用同步的情况。更新 `cloudflare.sphCookie` 并重新执行 `deploy sph`，或直接在 Cloudflare 修改 `COOKIE` Secret。手动模式下再次部署会使用本地值。
 
 ## 常见问题
 
 ### Cookie 很多，需要复制哪些？
 
-关键字段是 `hy_token`，可以直接复制元宝完整 Cookie。请确认包含 `hy_token=...`，而不是只有 token 的值。
+复制 `hy_token` 和 `hy_user` 即可。两者应来自同一账号、同一次登录。
 
 ### 页面能打开，查询却提示 401 / unauthorized？
 
@@ -143,7 +141,7 @@ Worker 缺少 `ACCESS_CREDENTIAL`。填写非空的 `cloudflare.sphCredential` �
 
 ### 提示 parseShareUrl 错误或 missing wx_export_id？
 
-确认粘贴的是完整的视频号分享链接，并检查元宝是否仍处于登录状态、Cookie 是否包含有效的 `hy_token`。Worker 使用的是部署时上传的 `COOKIE`，更新本地配置后需要重新部署。
+确认粘贴的是完整的视频号分享链接，并检查元宝是否仍处于登录状态、Cookie 是否同时包含有效的 `hy_token` 和 `hy_user`。启用同步时检查插件最近一次提交结果，未启用时检查 Worker 的 `COOKIE`。
 
 ### 本机未配置 Cookie 时解析失败？
 

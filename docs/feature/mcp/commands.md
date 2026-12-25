@@ -91,7 +91,7 @@ MCP 中的“命令”以工具（tool）的形式提供。调用时由 AI 客�
 | --- | --- | --- |
 | `deploy_sph_worker` | 无 | 从应用配置读取 Cloudflare 凭证，部署或覆盖视频号查询 Worker，并返回 workers.dev 地址。 |
 
-`deploy_sph_worker` 读取 `cloudflare.accountId`、`cloudflare.apiToken`、`cloudflare.sphWorkerName`、`cloudflare.sphCookie` 和 `cloudflare.sphCredential`，不会通过 MCP 参数传输这些敏感值。调用会覆盖同名远端 Worker，因此必须先获得用户确认。`get_config` 可用时，可先检查这些字段的 `configured` 状态。
+`deploy_sph_worker` 读取 `cloudflare.accountId`、`cloudflare.apiToken`、`cloudflare.sphWorkerName` 和 `cloudflare.sphCredential`，以及可选的 `cloudflare.sphCookie` 和自动同步配置，不会通过 MCP 参数传输这些敏感值。调用会覆盖同名远端 Worker，因此必须先获得用户确认。`get_config` 可用时，可先检查这些字段的 `configured` 状态。
 
 ## 内容解析与下载
 

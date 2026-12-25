@@ -40,7 +40,7 @@ var tools_sph = []tool{
 	{
 		name:         "deploy_sph_worker",
 		title:        `部署视频号查询 Worker`,
-		description:  `读取应用配置中的 cloudflare.accountId、cloudflare.apiToken、cloudflare.sphWorkerName、cloudflare.sphCookie 和 cloudflare.sphCredential，部署或覆盖 Cloudflare 视频号查询 Worker，并返回 workers.dev 地址。调用前应获得用户确认；get_config 可用时，可先用它确认相关配置均已设置。`,
+		description:  `读取应用配置中的 cloudflare.accountId、cloudflare.apiToken、cloudflare.sphWorkerName 和 cloudflare.sphCredential，以及可选的元宝 Cookie 和自动同步配置，部署或覆盖 Cloudflare 视频号查询 Worker，并返回 workers.dev 地址。调用前应获得用户确认；get_config 可用时，可先用它确认相关配置均已设置。`,
 		input_schema: json.RawMessage(`{"additionalProperties":false,"type":"object"}`),
 		annotations:  json.RawMessage(`{"destructiveHint":true,"idempotentHint":false,"openWorldHint":true,"readOnlyHint":false}`),
 		supports:     supports_sph,

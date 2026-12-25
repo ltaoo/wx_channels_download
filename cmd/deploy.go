@@ -103,17 +103,11 @@ func deploy_sph() {
 	pterm.DefaultSection.Println("开始部署 视频号查询 Worker (REST API)")
 
 	spinner, _ := pterm.DefaultSpinner.Start("正在部署视频号查询 Worker...")
-	result, err := sph.Deploy(context.Background(), sph.DeployOptions{
-		AccountID:     viper.GetString("cloudflare.accountId"),
-		AuthToken:     viper.GetString("cloudflare.apiToken"),
-		WorkerName:    viper.GetString("cloudflare.sphWorkerName"),
-		Cookie:        viper.GetString("cloudflare.sphCookie"),
-		Credential:    viper.GetString("cloudflare.sphCredential"),
-		RepositoryDir: Cfg.RootDir,
-		Progress: func(progress sph.DeployProgress) {
-			spinner.UpdateText(progress.Message)
-		},
-	})
+	options := sph.OptionsFromConfig(viper.GetString, Cfg.RootDir)
+	options.Progress = func(progress sph.DeployProgress) {
+		spinner.UpdateText(progress.Message)
+	}
+	result, err := sph.Deploy(context.Background(), options)
 	if err != nil {
 		spinner.Fail(err.Error())
 		pterm.Info.Println("提示: Cloudflare API Token 需要 Workers Scripts:Edit 权限")
@@ -139,6 +133,7 @@ func deploy_sph() {
 	table_data = [][]string{
 		{"Method", "Path", "Description"},
 		{"GET", "/", "视频号视频信息查询页面"},
+		{"POST", "/api/cookies/update", "同步元宝 Cookie"},
 		{"POST", "/api/fetch_video_profile", "获取视频号视频信息"},
 	}
 	pterm.DefaultTable.WithHasHeader().WithBoxed().WithData(table_data).Render()

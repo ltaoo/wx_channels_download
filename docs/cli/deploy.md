@@ -109,7 +109,7 @@ cloudflare:
   accountId: "your-cloudflare-account-id"
   apiToken: "your-cloudflare-api-token"
   sphWorkerName: "worker-name"
-  sphCookie: "hy_token=替换为你的实际值"
+  sphCookie: "hy_token=替换为令牌值; hy_user=替换为用户值"
   sphCredential: "自己设置的 API 访问凭证"
 ```
 
@@ -118,12 +118,22 @@ cloudflare:
 | `cloudflare.accountId` | Cloudflare 账户 ID，可在 Workers 页面找到 |
 | `cloudflare.apiToken` | Cloudflare API Token，需 Workers 读写权限 |
 | `cloudflare.sphWorkerName` | 视频号查询 Worker 名称，部署后标识该 Worker |
-| `cloudflare.sphCookie` | 元宝 Web 端 Cookie，关键字段为 `hy_token`，也可填写完整 Cookie |
+| `cloudflare.sphCookie` | 可选的元宝初始 Cookie，启用同步后优先保留线上已有的 `COOKIE` Secret |
 | `cloudflare.sphCredential` | 访问 API 所需的凭证，部署时注入 `ACCESS_CREDENTIAL` 环境变量 |
 
-元宝 Web 端指 <https://yuanbao.tencent.com/>，登录后复制 Cookie。可以使用 [dm-extension](https://github.com/ltaoo/dm-extension) 插件的「复制已选」，或在开发者工具中复制 `hy_token`，详细操作见[获取元宝 Cookie](../feature/wxchannels/share-link.md#cookie)。
+元宝 Web 端指 <https://yuanbao.tencent.com/>，登录后复制 Cookie。可以使用 [dm-extension](https://github.com/ltaoo/dm-extension) 插件的「复制已选」，或在开发者工具中复制 `hy_token` 和 `hy_user`，详细操作见[获取元宝 Cookie](../feature/wxchannels/share-link.md#cookie)。
 
-Cookie 失效后，更新本地 `cloudflare.sphCookie` 并重新执行部署命令，或到 Cloudflare Worker 更新 `COOKIE` 环境变量并部署生效。仅修改本地配置不会自动更新 Worker。
+### 自动同步元宝 Cookie
+
+1. 在同一个 `cloudflare` 配置块内设置 `sphCookieSyncToken`，填写专用于此账户的 Cloudflare API Token，只授予 Workers Scripts 编辑权限。部署时会把它保存为 Worker Secret。它可以修改账户内的 Worker，请仅在自己的可信 Worker 上启用。留空时同步接口关闭，继续使用手动配置。
+2. 如需加密上传，另设 `sphCookieSyncUUID` 和 `sphCookieSyncPassword`，使用专用 UUID 和随机密码。部署只上传 UUID 和派生密钥。两项都留空时，在插件中选择「不加密」，仍须使用 HTTPS 和访问凭证。
+3. 执行一次 `deploy sph`。打开 dm-extension 的「Cookie 同步」，新增独立配置，保留原来的 FindRSS 配置。接口填 `https://<worker-name>.<subdomain>.workers.dev/api/cookies/update`，方法选 POST。在「更多」中添加请求头 `Authorization`，值填 `Bearer <sphCredential>`，此处只用视频号 API 访问凭证。不要把 Cloudflare API Token 填到插件中。
+4. 只勾选 `*.tencent.com`，因为 `hy_token` 可能在父域。此规则会将其他腾讯站点的 Cookie 一并发送到你的 Worker。若已配置加密，选择 AES-128-CBC（固定 IV）或 AES-256-CBC（兼容模式），填写相同的 UUID 和密码。
+5. 登录元宝，设置间隔（例如 5 分钟），启用后点击「保存并同步当前」。浏览器和插件运行时会定时提交。成功时插件显示接收的 Cookie 数量。
+
+Worker 只选取适用于元宝解析接口的 `hy_token` 和可选的 `hy_user`。值变化时调用 [Cloudflare Secrets API](https://developers.cloudflare.com/api/workers/secrets/methods/update/) 更新 `COOKIE` 并生成新版本。相同值跳过写入。未登录、过期或空上传不会清除旧值。若要撤销登录态，先停用插件同步，再删除线上 `COOKIE` 和本地 `sphCookie`。
+
+开启同步后，再次部署会继承已有的 `COOKIE` Secret。首次从旧版普通变量迁移时使用本地 `sphCookie` 初始化，留空则需先同步一次。关闭同步后部署会重新使用本地 `sphCookie`。
 
 !!不要提供给外部使用，仅自己使用即可，有被限制使用 yuanbao 的风险!!
 
@@ -131,7 +141,7 @@ Cookie 失效后，更新本地 `cloudflare.sphCookie` 并重新执行部署命�
 
 - 部署嵌入 `internal/workers/sph/worker.js` 的 Worker。
 - 同时上传嵌入的 `internal/workers/sph/index.html` 和 `build/icon.png`。
-- Cookie 以 `COOKIE` 环境变量注入 Worker，用于调用视频号接口时的身份认证。
+- 解析时直接读取 `env.COOKIE`。Cookie 和访问凭证均作为 Secret 部署。
 - 访问凭证以 `ACCESS_CREDENTIAL` 环境变量注入 Worker；未配置时部署命令会拒绝部署。
 
 ### 访问认证
@@ -156,6 +166,7 @@ curl -H 'Authorization: Bearer <sphCredential>' \
 | GET | `/` | 视频号视频信息查询页面 |
 | GET | `/favicon.ico` | 页面图标 |
 | GET | `/icon.png` | 页面图标 |
+| POST | `/api/cookies/update` | 接收 dm 插件的元宝 Cookie，需启用同步 |
 | POST | `/api/fetch_video_profile` | 通过分享链接获取视频号视频信息 |
 | POST | `/api/download_feed_zip` | 将图集及 BGM 打包为 ZIP |
 

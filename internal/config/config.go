@@ -769,6 +769,19 @@ func (c *Config) LoadConfig() error {
 		Group:       "Cloudflare",
 		HotReload:   true,
 	})
+	for _, field := range []ConfigField{
+		{Key: "cloudflare.sphWorkerName", Title: "视频号 Worker 名称", Description: "deploy sph 部署的 Worker 名称"},
+		{Key: "cloudflare.sphCredential", Title: "视频号 API 访问凭证", Description: "查询和同步接口使用的访问凭证", Sensitive: true},
+		{Key: "cloudflare.sphCookie", Title: "元宝 Cookie", Description: "本机解析和 Worker 初始登录凭证", Sensitive: true},
+		{Key: "cloudflare.sphCookieSyncToken", Title: "视频号 Cookie 同步令牌", Description: "用于更新 COOKIE 的 Cloudflare Workers Scripts 编辑令牌，留空关闭同步", Sensitive: true},
+		{Key: "cloudflare.sphCookieSyncUUID", Title: "视频号 Cookie 同步 UUID", Description: "可选，与 dm 插件的加密配置一致", Sensitive: true},
+		{Key: "cloudflare.sphCookieSyncPassword", Title: "视频号 Cookie 同步密码", Description: "可选，与同步 UUID 一起设置，部署时仅上传派生密钥", Sensitive: true},
+	} {
+		field.Type = ConfigTypeString
+		field.Group = "Cloudflare"
+		field.Default = ""
+		Register(field)
+	}
 	Register(ConfigField{
 		Key:         "bridge.enabled",
 		Type:        ConfigTypeBool,

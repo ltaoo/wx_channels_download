@@ -117,6 +117,9 @@ cloudflare:
   sphWorkerName: "sph"
   sphCookie: ""
   sphCredential: ""
+  sphCookieSyncToken: ""
+  sphCookieSyncUUID: ""
+  sphCookieSyncPassword: ""
 
 bridge:
   deploy:

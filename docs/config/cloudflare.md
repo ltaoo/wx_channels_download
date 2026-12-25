@@ -32,13 +32,18 @@ cloudflare:
   accountId: "your-cloudflare-account-id"
   apiToken: "your-cloudflare-api-token"
   sphWorkerName: "sph"
-  sphCookie: "hy_token=替换为你的实际值"
+  sphCookie: "hy_token=替换为令牌值; hy_user=替换为用户值"
   sphCredential: "替换为你自己设置的访问密码"
+  sphCookieSyncToken: ""
+  sphCookieSyncUUID: ""
+  sphCookieSyncPassword: ""
 ```
 
 - `sphWorkerName`: 视频号查询 Worker 名称。
-- `sphCookie`: 元宝网页版 Cookie，关键字段为 `hy_token`，也可以填写完整 Cookie。本机解析也可使用此配置，无需部署 Worker。
+- `sphCookie`: 元宝网页版 Cookie，建议同时提供 `hy_token` 和 `hy_user`。本机解析也可使用此配置，无需部署 Worker。
 - `sphCredential`: 自己设置的 Worker API 访问凭证，部署时不能为空。
+- `sphCookieSyncToken` 是专用 Cloudflare Workers Scripts 编辑令牌。留空关闭同步。开启后由 dm 插件定时提交，线上已有的 `COOKIE` Secret 优先于本地值。
+- `sphCookieSyncUUID` 和 `sphCookieSyncPassword` 同时设置时只接受插件的加密上传。所有模式都需要 `sphCredential` 鉴权。详见[自动同步元宝 Cookie](../cli/deploy.md#自动同步元宝-cookie)。
 
 Cookie 获取、部署和使用步骤见[分享链接解析](../feature/wxchannels/share-link.md)，部署命令说明见 [deploy sph](../cli/deploy.md#deploy-sph)。
 

@@ -165,6 +165,40 @@ func (c *Client) Deploy(request_context context.Context, deploy_body DeployBody)
 	return result.Result.ID, nil
 }
 
+// HasSecret checks binding names without retrieving secret values.
+func (c *Client) HasSecret(ctx context.Context, account_id, auth_token, worker_name, secret_name string) (bool, error) {
+	endpoint := c.script_endpoint(account_id, worker_name) + "/secrets"
+	request, err := http.NewRequestWithContext(ctx, http.MethodGet, endpoint, nil)
+	if err != nil {
+		return false, err
+	}
+	request.Header.Set("Authorization", "Bearer "+auth_token)
+	body, status, err := c.do(request)
+	if err != nil {
+		return false, err
+	}
+	var result struct {
+		Success bool
+		Result  []Binding
+		Errors  []struct{ Code int }
+	}
+	if err := json.Unmarshal(body, &result); err != nil {
+		return false, err
+	}
+	if status == http.StatusNotFound && len(result.Errors) > 0 && result.Errors[0].Code == 10007 {
+		return false, nil // 首次部署时 Worker 尚不存在。
+	}
+	if status != http.StatusOK || !result.Success || result.Result == nil {
+		return false, fmt.Errorf("读取 Worker Secret 列表失败 (HTTP %d)", status)
+	}
+	for _, binding := range result.Result {
+		if binding.Name == secret_name && binding.Type == "secret_text" {
+			return true, nil
+		}
+	}
+	return false, nil
+}
+
 // PutSecret creates or replaces one secret_text binding for a Worker script.
 func (c *Client) PutSecret(
 	request_context context.Context,

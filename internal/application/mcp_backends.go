@@ -38,14 +38,7 @@ func (d *mcp_sph_deployer) DeploySphWorker(ctx context.Context) (*mcpserver.SphD
 	if d == nil || d.config == nil {
 		return nil, fmt.Errorf("应用配置未初始化")
 	}
-	result, err := sph.Deploy(ctx, sph.DeployOptions{
-		AccountID:     d.config.GetString("cloudflare.accountId"),
-		AuthToken:     d.config.GetString("cloudflare.apiToken"),
-		WorkerName:    d.config.GetString("cloudflare.sphWorkerName"),
-		Cookie:        d.config.GetString("cloudflare.sphCookie"),
-		Credential:    d.config.GetString("cloudflare.sphCredential"),
-		RepositoryDir: d.config.RootDir,
-	})
+	result, err := sph.Deploy(ctx, sph.OptionsFromConfig(d.config.GetString, d.config.RootDir))
 	if err != nil {
 		return nil, err
 	}
