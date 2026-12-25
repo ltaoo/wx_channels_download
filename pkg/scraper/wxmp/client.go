@@ -36,7 +36,7 @@ func NewClient(_ *OfficialAccountConfig, parent_logger *zerolog.Logger) *Client 
 }
 
 func (c *Client) Fetch(target_url string, referer string) (*http.Response, error) {
-	response, err := c.fetch_with_clawreq(target_url, 15*time.Second, windows_wechat_clawreq_headers(referer))
+	response, err := c.fetch_with_clawreq(context.Background(), target_url, 15*time.Second, windows_wechat_clawreq_headers(referer))
 	if err != nil {
 		return nil, err
 	}
@@ -44,21 +44,59 @@ func (c *Client) Fetch(target_url string, referer string) (*http.Response, error
 }
 
 func (c *Client) FetchArticle(raw_url string) (*ArticleCgiDataNew, error) {
-	content, err := c.Scrape(raw_url)
+	return c.FetchArticleContext(context.Background(), raw_url, false)
+}
+
+// FetchArticleContext replaces cached HTML only after a successful article fetch.
+func (c *Client) FetchArticleContext(ctx context.Context, raw_url string, force_refresh bool) (*ArticleCgiDataNew, error) {
+	if err := ctx.Err(); err != nil {
+		return nil, err
+	}
+	if !force_refresh {
+		content, cached, err := c.read_cached_html(raw_url)
+		if err != nil {
+			return nil, fmt.Errorf("read cached wxmp html response for %q: %w", raw_url, err)
+		}
+		if cached {
+			if data, err := parse_article(string(content), raw_url); err == nil && data.UserName != "" {
+				return data, nil
+			}
+		}
+	}
+	content, err := c.fetch_html(ctx, raw_url)
 	if err != nil {
 		return nil, err
 	}
-	content_text := string(content)
-	data, err := parse_cgi_datanew(content_text)
+	data, err := parse_article(string(content), raw_url)
 	if err != nil {
+		return nil, err
+	}
+	if data.UserName != "" {
+		if err := c.write_cached_html(raw_url, content); err != nil {
+			return nil, fmt.Errorf("cache wxmp html response for %q: %w", raw_url, err)
+		}
+	}
+	return data, nil
+}
+
+func parse_article(content_text, raw_url string) (*ArticleCgiDataNew, error) {
+	data, cgi_err := parse_cgi_datanew(content_text)
+	if cgi_err != nil {
 		var fallback_err error
 		data, fallback_err = parse_article_from_dom(content_text)
-		if fallback_err != nil {
-			return nil, err
+		if fallback_err != nil || strings.TrimSpace(data.ContentNoencode) == "" {
+			return nil, fmt.Errorf("公众号页面缺少文章内容: %w", cgi_err)
 		}
 	}
 	apply_article_url_identifiers(data, raw_url)
+	if !data.HasArticleID() {
+		return nil, errors.Join(errors.New("公众号页面缺少文章标识 (bizuin/mid/idx)"), cgi_err)
+	}
 	return data, nil
+}
+
+func (data *ArticleCgiDataNew) HasArticleID() bool {
+	return data != nil && strings.TrimSpace(data.Bizuin) != "" && data.Mid > 0 && data.Idx > 0
 }
 
 func (c *Client) Scrape(raw_url string) ([]byte, error) {
@@ -72,7 +110,21 @@ func (c *Client) Scrape(raw_url string) ([]byte, error) {
 	if cached {
 		return cached_html, nil
 	}
-	response, err := c.fetch_with_clawreq(raw_url, 25*time.Second, windows_wechat_clawreq_headers(""))
+	content, err := c.fetch_html(context.Background(), raw_url)
+	if err != nil {
+		return nil, err
+	}
+	if err := c.write_cached_html(raw_url, content); err != nil {
+		return nil, fmt.Errorf("cache wxmp html response for %q: %w", raw_url, err)
+	}
+	return content, nil
+}
+
+func (c *Client) fetch_html(ctx context.Context, raw_url string) ([]byte, error) {
+	if raw_url == "" {
+		return nil, fmt.Errorf("url is empty")
+	}
+	response, err := c.fetch_with_clawreq(ctx, raw_url, 25*time.Second, windows_wechat_clawreq_headers(""))
 	if err != nil {
 		return nil, err
 	}
@@ -82,13 +134,10 @@ func (c *Client) Scrape(raw_url string) ([]byte, error) {
 	if is_verification_page(string(response.Body)) {
 		return nil, fmt.Errorf("wechat verification page returned for %s", raw_url)
 	}
-	if err := c.write_cached_html(raw_url, response.Body); err != nil {
-		return nil, fmt.Errorf("cache wxmp html response for %q: %w", raw_url, err)
-	}
 	return response.Body, nil
 }
 
-func (c *Client) fetch_with_clawreq(raw_url string, timeout time.Duration, headers map[string]string) (*clawreq.Response, error) {
+func (c *Client) fetch_with_clawreq(ctx context.Context, raw_url string, timeout time.Duration, headers map[string]string) (*clawreq.Response, error) {
 	client, err := clawreq.New(clawreq.Config{
 		Profile:         clawreq.ProfileChrome,
 		Timeout:         timeout,
@@ -100,7 +149,7 @@ func (c *Client) fetch_with_clawreq(raw_url string, timeout time.Duration, heade
 	opts := []clawreq.RequestOption{
 		clawreq.WithOnlyHeaders(headers),
 	}
-	return client.Do(context.Background(), http.MethodGet, raw_url, nil, opts...)
+	return client.Do(ctx, http.MethodGet, raw_url, nil, opts...)
 }
 
 func http_response_from_clawreq(response *clawreq.Response) *http.Response {

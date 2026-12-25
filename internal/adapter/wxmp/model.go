@@ -48,7 +48,7 @@ func BuildAccountID(external_id string) string {
 
 // ArticleExternalID builds a unique external identifier for an official account article.
 func ArticleExternalID(data *wxmp.ArticleCgiDataNew) string {
-	if data == nil || strings.TrimSpace(data.Bizuin) == "" || data.Mid <= 0 || data.Idx <= 0 {
+	if !data.HasArticleID() {
 		return ""
 	}
 	return fmt.Sprintf("%s_%d_%d", strings.TrimSpace(data.Bizuin), data.Mid, data.Idx)
