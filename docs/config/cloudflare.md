@@ -34,6 +34,7 @@ cloudflare:
   sphWorkerName: "sph"
   sphCookie: "hy_token=替换为令牌值; hy_user=替换为用户值"
   sphCredential: "替换为你自己设置的访问密码"
+  sphFindRSSToken: ""
   sphCookieSyncToken: ""
   sphCookieSyncUUID: ""
   sphCookieSyncPassword: ""
@@ -42,6 +43,7 @@ cloudflare:
 - `sphWorkerName`: 视频号查询 Worker 名称。
 - `sphCookie`: 元宝网页版 Cookie，建议同时提供 `hy_token` 和 `hy_user`。本机解析也可使用此配置，无需部署 Worker。
 - `sphCredential`: 自己设置的 Worker API 访问凭证，部署时不能为空。
+- `sphFindRSSToken` 供 NAS 下载器[定时拉取元宝登录态](../feature/wxchannels/share-link.md#nas-定时拉取元宝登录态)。只在下载器中配置，留空关闭。
 - `sphCookieSyncToken` 是专用 Cloudflare Workers Scripts 编辑令牌。留空关闭同步。开启后由 dm 插件定时提交，线上已有的 `COOKIE` Secret 优先于本地值。
 - `sphCookieSyncUUID` 和 `sphCookieSyncPassword` 同时设置时只接受插件的加密上传。所有模式都需要 `sphCredential` 鉴权。详见[自动同步元宝 Cookie](../cli/deploy.md#自动同步元宝-cookie)。
 

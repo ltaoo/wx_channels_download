@@ -1,6 +1,7 @@
 package wxchannelsadapter
 
 import (
+	"context"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -302,6 +303,18 @@ func (a *ChannelsAdapter) register(d *adapter.AdapterOptions) error {
 	}
 	r := NewWebsocketRoutes(refresh_interval, d.Cookies, sph_cookie)
 	bind_platform_status_events(r, d.Bus)
+	if d.Config != nil {
+		if token := strings.TrimSpace(d.Config.GetString("cloudflare.sphFindRSSToken")); token != "" {
+			ctx, cancel := context.WithCancel(context.Background())
+			r.cancel_token_pull = cancel
+			go r.client.SyncYuanbaoToken(ctx, token, func(err error) {
+				if err != nil && d.Logger != nil {
+					d.Logger.Warn().Err(err).Msg("FindRSS 元宝登录态同步失败")
+				}
+				publish_wxchannels_sph_status(r, d.Bus)
+			})
+		}
+	}
 	if d.Routes != nil {
 		r.RegisterRoutes(d.Routes)
 	}

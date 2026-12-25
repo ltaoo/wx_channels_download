@@ -1,6 +1,7 @@
 package wxchannelsadapter
 
 import (
+	"context"
 	"encoding/json"
 	"encoding/xml"
 	"net/http"
@@ -24,7 +25,8 @@ const (
 
 // WebsocketRoutes owns the HTTP routes backed by the Channels scraper client.
 type WebsocketRoutes struct {
-	client *wxchannels.Client
+	client            *wxchannels.Client
+	cancel_token_pull context.CancelFunc
 }
 
 func NewWebsocketRoutes(refresh_interval int, cookie_reader *cookies.Reader, sph_cookie string) *WebsocketRoutes {
@@ -401,6 +403,9 @@ func (r *WebsocketRoutes) HandleDecryptVideo(ctx *gin.Context) {
 }
 
 func (r *WebsocketRoutes) Stop() {
+	if r != nil && r.cancel_token_pull != nil {
+		r.cancel_token_pull()
+	}
 	if r != nil && r.client != nil {
 		r.client.Stop()
 	}

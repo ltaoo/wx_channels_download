@@ -117,6 +117,14 @@ macOS / Linux：
 
 页面本身可以直接打开，查询和下载 API 需要凭证。如果浏览器中保存了旧凭证，点击「重新填写」后保存新的 `sphCredential`。
 
+## NAS 定时拉取元宝登录态
+
+在 NAS 的 `config.yaml` 中，把 `cloudflare.sphFindRSSToken` 设为 FindRSS 脚本服务的独立 Secret `YUANBAO_PULL_TOKEN`。不要使用 Cloudflare API Token、普通订阅令牌或元宝 Cookie。配置变动后重启一次服务。留空可关闭拉取。
+
+下载器在启动时和每隔 5 分钟向 `https://script.findrss.cloud/api/cookies/yuanbao` 发起带 Bearer 凭证的请求，只把同一快照中的 `hy_token` 和 `hy_user` 一起保存在内存中，缺少任一字段都不会替换旧值。视频号页面已连接时仍优先使用页面。元宝解析优先用未过期的拉取结果，拉取失败保留上次仍有效的值，没有有效值时继续查找 `cookies.json` 和 `cloudflare.sphCookie`。同步不会改写这两个文件。
+
+浏览器中的 dm-extension 需要继续向 FindRSS 同步 `*.tencent.com`。若元宝登录过期，请重新登录后同步。
+
 ## 更新失效的 Cookie
 
 Cookie 可能过期，请以实际解析结果为准。失效后重新登录元宝，按[获取元宝 Cookie](#cookie)的步骤复制新值。

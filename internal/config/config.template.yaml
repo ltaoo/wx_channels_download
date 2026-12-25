@@ -117,6 +117,7 @@ cloudflare:
   sphWorkerName: "sph"
   sphCookie: ""
   sphCredential: ""
+  sphFindRSSToken: ""
   sphCookieSyncToken: ""
   sphCookieSyncUUID: ""
   sphCookieSyncPassword: ""
