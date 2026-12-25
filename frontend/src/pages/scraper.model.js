@@ -534,7 +534,14 @@ function ScraperPageViewModel(props) {
     ),
   };
   const cache_ = {
-    present: computed(normalized_cache_, (cache) => cache.present),
+    present: combine(
+      { cache: normalized_cache_, loading: loading_ },
+      (state) => state.cache.present && !state.loading,
+    ),
+    can_refresh: combine(
+      { result: result_, url: url_ },
+      ({ result, url }) => result?.platform === "wxmp" && result.url === url.trim(),
+    ),
     entries: computed(normalized_cache_, (cache) => cache.entries),
     summary_text: computed(normalized_cache_, (cache) => cache.summary_text),
   };
@@ -4321,7 +4328,6 @@ function has_display_result(result) {
     result.content ||
     result.account ||
     (Array.isArray(result.content_details) && result.content_details.length) ||
-    (Array.isArray(result.cache_entries) && result.cache_entries.length) ||
     result.download_info,
   );
 }

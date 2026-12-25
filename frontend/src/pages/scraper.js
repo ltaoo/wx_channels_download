@@ -114,6 +114,7 @@ function ScraperPageView(props) {
 
           ScraperFetchedRawContent({ store: vm$ }),
           ScraperPageResult({ store: vm$ }),
+          ScraperCacheCard({ store: vm$ }),
         ]),
       ]),
       Show({
@@ -1853,10 +1854,23 @@ function ScraperCacheCard(props) {
           ]),
           View({ class: "[&_>_.dm-button]:min-w-120px flex items-center justify-end gap-2-5 max-520:items-stretch max-520:flex-col max-520:w-full max-520:[&_>_.dm-button]:flex-[1_1_auto]" }, [
             View({ class: "text-content-muted text-sm whitespace-nowrap max-520:whitespace-normal" }, [cache.summary_text]),
+            Show({
+              when: cache.can_refresh,
+              ok() {
+                return Button(
+                  {
+                    store: vm$.ui.btn_force_refresh$,
+                    attributes: { n: "scraper-refresh-article", type: "button" },
+                  },
+                  ["重新抓取"],
+                );
+              },
+            }),
             Button(
               {
                 store: vm$.ui.btn_clear_fetch_cache$,
                 attributes: {
+                  n: "scraper-clear-cache",
                   type: "button",
                   title: "清除该 URL 的抓取缓存",
                 },
@@ -2002,7 +2016,6 @@ function BuildDownloadTaskResultView(props) {
           ScraperContentDetails({ store: vm$ }),
           ScraperDownloadInfo({ store: vm$ }),
           ScraperRawJSON({ store: vm$ }),
-          ScraperCacheCard({ store: vm$ }),
         ],
       );
     },
