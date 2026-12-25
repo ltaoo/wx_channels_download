@@ -55,6 +55,7 @@ type Client struct {
 	refresh_interval int
 	cookie_reader    *cookies.Reader
 	sph_cookie       string
+	yuanbao_token    atomic.Pointer[yuanbao_token]
 	OnConnected      func(client *WebsocketClient)
 	OnDisconnected   func(client *WebsocketClient)
 	OnMessage        func(client *WebsocketClient, message []byte)
@@ -101,6 +102,9 @@ func (c *Client) fetch_profile_with_share_url(raw_url string) (any, error) {
 }
 
 func (c *Client) resolve_sph_cookie() (string, error) {
+	if token := c.yuanbao_token.Load(); token != nil && token.valid() {
+		return "hy_token=" + token.Value + "; hy_user=" + token.User, nil
+	}
 	fallback_cookie := strings.TrimSpace(c.sph_cookie)
 	if c.cookie_reader == nil {
 		if fallback_cookie != "" {

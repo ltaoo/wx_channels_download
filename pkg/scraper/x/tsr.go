@@ -87,13 +87,18 @@ func tsr_find_tweet(source string, status_id string) map[string]any {
 	best_index := 0
 	for index := range reader.slots {
 		record, ok := reader.slot_value(index).(map[string]any)
-		if ok && tsr_string(record["kind"]) == "Result.Ok" {
-			// Query results can be JSON strings rather than records in the slot table.
-			var response any
-			if json.Unmarshal([]byte(tsr_string(record["value"])), &response) != nil {
-				continue
+		if ok {
+			// Query results can be JSON strings rather than records in the slot
+			// table. Older payloads tag the wrapper `kind:"Result.Ok"`; newer
+			// ones use a numeric `kind:0`.
+			value := tsr_string(record["value"])
+			if value != "" && (tsr_string(record["kind"]) == "Result.Ok" || strings.HasPrefix(value, "{") || strings.HasPrefix(value, "[")) {
+				var response any
+				if json.Unmarshal([]byte(value), &response) != nil {
+					continue
+				}
+				record = tsr_find_json_tweet(response, status_id)
 			}
-			record = tsr_find_json_tweet(response, status_id)
 		}
 		if !ok || tsr_string(record["rest_id"]) != status_id {
 			continue
