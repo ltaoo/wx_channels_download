@@ -130,7 +130,8 @@ function DownloaderEntry(props) {
     );
   }
   let mounted = false;
-  if (window.location.pathname === "/web/pages/profile") {
+  const profile_page = window.location.pathname === "/web/pages/profile";
+  if (profile_page || window.__wxchannels_liteapp_rewrite__) {
     WXU.observe_node({
       selector: ".page-profile",
       container: "#app",
@@ -149,7 +150,7 @@ function DownloaderEntry(props) {
         mounted = true;
       },
     });
-    return;
+    if (profile_page) return;
   }
   WXU.log
     .Info()
