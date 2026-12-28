@@ -3,8 +3,10 @@
  */
 (() => {
   var my_username = "";
+  const liteapp = window.__wxchannels_liteapp_rewrite__;
+  const selector = liteapp ? ".page-profile .opr-area" : ".opr-area";
   function __wx_insert_batch_download_btn() {
-    const $operation = document.querySelector(".opr-area");
+    const $operation = document.querySelector(selector);
     if (!$operation) {
       return false;
     }
@@ -50,6 +52,9 @@
           return;
         }
         const queries = WXU.get_queries(href);
+        const props = liteapp?.app?.config.globalProperties;
+        const route = props?.$route || props?.$router?.currentRoute?.value;
+        if (route?.query?.username) queries.username = route.query.username;
         WXU.log
           .Info()
           .Str("file", "channels.profile.js")
@@ -134,7 +139,7 @@
     my_username = data.mainFinderUsername;
   });
   WXU.observe_node({
-    selector: ".opr-area",
+    selector,
     container: "#app",
     onOk: () => {
       __wx_insert_batch_download_btn();

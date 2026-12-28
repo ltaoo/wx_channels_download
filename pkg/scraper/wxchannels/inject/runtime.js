@@ -287,6 +287,16 @@
           this.detail_events++;
           void this.report("business_event");
         });
+        // LiteApp uses the feed bootstrap even when Vue opens an author page.
+        // Keep single downloads working if the optional profile asset is unavailable.
+        try {
+          await view.load_script(
+            new URL("../inject/channels.profile.js", base).href,
+            "wxchannels-liteapp-profile",
+          );
+        } catch (err) {
+          console.warn("[wxchannels LiteApp profile]", err);
+        }
         this.install(api_module.exports);
         this.install_navigation();
         const services = this.services();
