@@ -3,6 +3,7 @@ package database
 import (
 	"context"
 	"path/filepath"
+	"strings"
 	"sync"
 	"testing"
 	"time"
@@ -61,6 +62,22 @@ func TestVeloSQLiteMigratesAndPreservesData(t *testing.T) {
 	}
 	if version != 3 || dirty {
 		t.Fatalf("migration version=%d dirty=%t", version, dirty)
+	}
+	// List statistics should read only the indexes, even before ANALYZE.
+	for _, query := range []string{
+		"SELECT status, COUNT(*) FROM download_task WHERE deleted_at IS NULL GROUP BY status",
+		"SELECT 1 FROM download_task WHERE content_id = 'sample' AND deleted_at IS NULL",
+		"SELECT id, type FROM content WHERE deleted_at IS NULL",
+		"SELECT content_id FROM content_account WHERE account_id = 'sample'",
+	} {
+		var id, parent, unused int
+		var detail string
+		if err := sql_db.QueryRow("EXPLAIN QUERY PLAN "+query).Scan(&id, &parent, &unused, &detail); err != nil {
+			t.Fatal(err)
+		}
+		if !strings.Contains(detail, "COVERING INDEX") {
+			t.Errorf("expected an index-only plan for %s, got %s", query, detail)
+		}
 	}
 	ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
 	defer cancel()

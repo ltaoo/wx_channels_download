@@ -171,3 +171,13 @@ ALTER TABLE `browse_history_text_id` RENAME TO `browse_history`;
 
 CREATE INDEX `idx_browse_history_time` ON `browse_history` (`visited_times`);
 CREATE INDEX `idx_browse_history_external` ON `browse_history` (`platform_id`, `external_id`);
+
+-- Keep list counts off the large task and content rows.
+CREATE INDEX IF NOT EXISTS idx_download_task_status_deleted ON download_task (status, deleted_at);
+CREATE INDEX IF NOT EXISTS idx_download_task_content_deleted ON download_task (content_id, deleted_at);
+
+CREATE INDEX IF NOT EXISTS idx_account_created_id ON account (created_at DESC, id DESC);
+CREATE INDEX IF NOT EXISTS idx_content_account_account_content ON content_account (account_id, content_id);
+CREATE INDEX IF NOT EXISTS idx_content_id_deleted_type ON content (id, deleted_at, type);
+
+CREATE INDEX IF NOT EXISTS idx_browse_history_platform_updated ON browse_history (platform_id, updated_at DESC, id DESC);

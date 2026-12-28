@@ -22,15 +22,19 @@ func load_local_cover_urls(db *gorm.DB, task_ids []int, content_ids []string) (m
 		Name        string `gorm:"column:name"`
 		Kind        string `gorm:"column:kind"`
 	}
-	query := db.Table("download_resource AS resource").
-		Select("resource.task_id, asset.content_id, resource.download_dir, resource.name, resource.kind").
-		Joins("JOIN download_resource_asset AS link ON link.resource_id = resource.id").
-		Joins("JOIN content_asset AS asset ON asset.id = link.asset_id").
+	query := db.Select("resource.task_id, asset.content_id, resource.download_dir, resource.name, resource.kind").
 		Where("asset.role = ? AND asset.deleted_at IS NULL AND resource.deleted_at IS NULL AND resource.status = ?", model.ContentAssetRoleCover, model.ResourceStatusFinished)
+	// CROSS JOIN keeps SQLite on the current page even without planner statistics.
 	if len(task_ids) > 0 {
-		query = query.Where("resource.task_id IN ?", task_ids)
+		query = query.Table("download_resource AS resource").
+			Joins("CROSS JOIN download_resource_asset AS link ON link.resource_id = resource.id").
+			Joins("CROSS JOIN content_asset AS asset ON asset.id = link.asset_id").
+			Where("resource.task_id IN ?", task_ids)
 	} else {
-		query = query.Where("asset.content_id IN ?", content_ids)
+		query = query.Table("content_asset AS asset").
+			Joins("CROSS JOIN download_resource_asset AS link ON link.asset_id = asset.id").
+			Joins("CROSS JOIN download_resource AS resource ON resource.id = link.resource_id").
+			Where("asset.content_id IN ?", content_ids)
 	}
 	if err := query.Order("asset.updated_at DESC, resource.updated_at DESC, resource.id DESC").Scan(&rows).Error; err != nil {
 		return nil, nil, err

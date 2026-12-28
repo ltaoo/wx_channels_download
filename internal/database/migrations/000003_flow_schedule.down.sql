@@ -1,3 +1,10 @@
+DROP INDEX IF EXISTS idx_browse_history_platform_updated;
+DROP INDEX IF EXISTS idx_content_id_deleted_type;
+DROP INDEX IF EXISTS idx_content_account_account_content;
+DROP INDEX IF EXISTS idx_account_created_id;
+DROP INDEX IF EXISTS idx_download_task_content_deleted;
+DROP INDEX IF EXISTS idx_download_task_status_deleted;
+
 -- The initial schema already declares TEXT IDs. Keep that type on rollback:
 -- newly recorded string IDs cannot be converted to INTEGER without data loss.
 SELECT 1;
