@@ -181,12 +181,20 @@ const liteapp_cache_version_filename = ".wxchannels-liteapp-sdk-version"
 type liteapp_cache_result struct {
 	matched     int
 	deferred    bool
+	locked      bool
 	backup_dirs []string
 }
 
+type liteapp_cache_candidate struct {
+	path      string
+	blockfile bool
+}
+
 // Runs after the proxy starts so a subsequent SDK request receives the loader.
-// version identifies the installed WeChat build; when it changes the cache is
-// cleared again so the freshly cached SDK is served through the proxy.
+// Always scans for a cached libpag SDK so entries re-cached while the proxy was
+// not running are cleaned even when the WeChat version has not changed. The
+// version marker still avoids nagging when a running Windows WeChat holds an
+// exclusive lock on an already-cleaned version's cache index.
 func start_liteapp_cache_cleanup(
 	ctx context.Context, version string, logger *zerolog.Logger,
 	profiles_root_path func() (string, error),
@@ -254,7 +262,9 @@ func start_liteapp_cache_cleanup(
 }
 
 // The marker belongs to the WeChat profiles, so changing the downloader's work
-// directory does not cause another cleanup of the same cache for this version.
+// directory does not cause another cleanup prompt for an exclusively locked
+// cache of the same version. When the cache is readable or WeChat is idle, we
+// still scan so an SDK re-cached while the downloader was stopped is cleaned.
 func prepare_liteapp_sdk_cache_for_version(profiles_root, version string, prepare func() (liteapp_cache_result, error)) (liteapp_cache_result, error) {
 	version = strings.TrimSpace(version)
 	if version == "" {
@@ -265,6 +275,7 @@ func prepare_liteapp_sdk_cache_for_version(profiles_root, version string, prepar
 		return liteapp_cache_result{}, err
 	}
 	version_path := filepath.Join(profiles_root, liteapp_cache_version_filename)
+	version_matches := false
 	file, err := open_liteapp_cache_file(version_path)
 	if err != nil && !os.IsNotExist(err) {
 		return liteapp_cache_result{}, err
@@ -275,13 +286,22 @@ func prepare_liteapp_sdk_cache_for_version(profiles_root, version string, prepar
 		if err := errors.Join(read_err, close_err); err != nil {
 			return liteapp_cache_result{}, err
 		}
-		if strings.TrimSpace(string(data)) == version {
-			return liteapp_cache_result{}, nil
-		}
+		version_matches = strings.TrimSpace(string(data)) == version
 	}
 	result, err := prepare()
-	if err != nil || result.deferred {
+	if err != nil {
 		return result, err
+	}
+	if result.deferred {
+		// If the cache could not be read only because a running WeChat locked it,
+		// avoid prompting again when this WeChat version was already cleaned.
+		if result.locked && version_matches {
+			return liteapp_cache_result{}, nil
+		}
+		return result, nil
+	}
+	if version_matches {
+		return result, nil
 	}
 	// Commit only a completed scan/cleanup. Failures and process-exit waits must
 	// remain retryable on the next attempt, including when no marker existed yet.
@@ -306,34 +326,40 @@ func write_liteapp_cache_version(path, version string) error {
 	return os.Rename(file.Name(), path)
 }
 
-// Windows Chromium can exclusively lock the index while running. Defer the
-// scan itself, not just the move, so a locked index is retried after exit.
+// Windows Chromium can exclusively lock the index while running. Try a
+// read-only scan first so a re-cached SDK is detected even when the version
+// marker matches, and defer if a match is found or the cache cannot be read.
 func prepare_liteapp_sdk_cache_when_idle(profiles_root string, is_running func() (bool, error)) (liteapp_cache_result, error) {
 	valid, err := liteapp_cache_directory(profiles_root)
 	if err != nil || !valid {
 		return liteapp_cache_result{}, err
 	}
 	running, err := is_running()
-	if err != nil || running {
-		return liteapp_cache_result{deferred: running}, err
+	if err != nil {
+		return liteapp_cache_result{}, err
+	}
+	if running {
+		candidates, scan_err := scan_liteapp_sdk_cache(profiles_root)
+		if len(candidates) > 0 {
+			return liteapp_cache_result{matched: len(candidates), deferred: true}, nil
+		}
+		if scan_err != nil {
+			return liteapp_cache_result{deferred: true, locked: true}, nil
+		}
+		return liteapp_cache_result{}, nil
 	}
 	return prepare_liteapp_sdk_cache(profiles_root, is_running)
 }
 
-func prepare_liteapp_sdk_cache(profiles_root string, is_running func() (bool, error)) (liteapp_cache_result, error) {
-	result := liteapp_cache_result{}
+func scan_liteapp_sdk_cache(profiles_root string) ([]liteapp_cache_candidate, error) {
 	profiles, err := os.ReadDir(profiles_root)
 	if os.IsNotExist(err) {
-		return result, nil
+		return nil, nil
 	}
 	if err != nil {
-		return result, err
+		return nil, err
 	}
-	type candidate struct {
-		path      string
-		blockfile bool
-	}
-	var candidates []candidate
+	var candidates []liteapp_cache_candidate
 	var scan_errors []error
 	for _, profile := range profiles {
 		if !profile.IsDir() {
@@ -369,7 +395,7 @@ func prepare_liteapp_sdk_cache(profiles_root string, is_running func() (bool, er
 			continue
 		}
 		if blockfile_matches {
-			candidates = append(candidates, candidate{path: cache_dir, blockfile: true})
+			candidates = append(candidates, liteapp_cache_candidate{path: cache_dir, blockfile: true})
 			continue
 		}
 		files, err := os.ReadDir(cache_dir)
@@ -386,15 +412,25 @@ func prepare_liteapp_sdk_cache(profiles_root string, is_running func() (bool, er
 			if err != nil {
 				scan_errors = append(scan_errors, fmt.Errorf("read %s: %w", cache_path, err))
 			} else if matches {
-				candidates = append(candidates, candidate{path: cache_path})
+				candidates = append(candidates, liteapp_cache_candidate{path: cache_path})
 			}
 		}
+	}
+	return candidates, errors.Join(scan_errors...)
+}
+
+func prepare_liteapp_sdk_cache(profiles_root string, is_running func() (bool, error)) (liteapp_cache_result, error) {
+	result := liteapp_cache_result{}
+	candidates, scan_err := scan_liteapp_sdk_cache(profiles_root)
+	var all_errors []error
+	if scan_err != nil {
+		all_errors = append(all_errors, scan_err)
 	}
 	result.matched = len(candidates)
 	for _, candidate := range candidates {
 		running, err := is_running()
 		if err != nil {
-			return result, errors.Join(append(scan_errors, err)...)
+			return result, errors.Join(append(all_errors, err)...)
 		}
 		if running {
 			result.deferred = true
@@ -407,12 +443,12 @@ func prepare_liteapp_sdk_cache(profiles_root string, is_running func() (bool, er
 			backup_dir, err = move_liteapp_sdk_cache(candidate.path)
 		}
 		if err != nil {
-			scan_errors = append(scan_errors, err)
+			all_errors = append(all_errors, err)
 		} else if backup_dir != "" {
 			result.backup_dirs = append(result.backup_dirs, backup_dir)
 		}
 	}
-	return result, errors.Join(scan_errors...)
+	return result, errors.Join(all_errors...)
 }
 
 func liteapp_cache_directory(path string) (bool, error) {
