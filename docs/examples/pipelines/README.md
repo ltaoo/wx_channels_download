@@ -10,6 +10,7 @@
 | `01_instagram_creator_video_sync.json` | Instagram：逐页检查帖子，为缺失帖子获取详情并下载视频和图集 | 每天 12:00、18:00（已内置） |
 | `02_creator_live_record.json` | 查询创作者当前直播，开播时创建录制任务 | Cron `*/1 * * * *` |
 | `03_creator_new_video_notify.json` | 按本地下载任务判断新视频，支持企业微信和通用 Webhook | Cron `*/5 * * * *` |
+| [wecom_message_download.json](wecom_message_download.json) | [企微新消息自动下载](../../feature/pipelines/wecom-message-download.md)，支持公众号、贴图、视频号以及文本中的抖音和小红书链接 | Webhook（已内置） |
 | `download_finished_qiniu_webhook.json` | 通过 JS 自定义节点上传七牛云，再发送任务详情到 Webhook | 事件 `downloadtask.finished`（已内置） |
 | `node_status_demo.json` | 通过子流程循环演示节点状态刷新 | 手动触发 |
 

@@ -7,7 +7,9 @@ description: 创作者视频同步、直播录制和新视频通知的配置说�
 
 [下载完成后上传七牛云并通知 Webhook](./download-finished-qiniu-webhook.md)展示 JS 自定义节点的安装与下载 Hook 迁移方法。
 
-这三个 JSON 使用当前项目的流程定义格式，默认面向微信视频号。打开下方示例页面，点击 JSON 代码块右上角的复制按钮，即可在「自动化 → 导入 Pipeline」中粘贴导入。
+[企微新消息自动下载](./wecom-message-download.md)通过 Webhook 接收 wecom-ipad 的新消息，下载公众号文章、贴图、视频号和文本中的抖音、小红书作品。
+
+下表列出定时触发的示例。打开示例页面，点击 JSON 代码块右上角的复制按钮，即可在「自动化 → 导入 Pipeline」中粘贴导入。
 
 | 示例 | 功能 | 建议 Cron |
 | --- | --- | --- |
