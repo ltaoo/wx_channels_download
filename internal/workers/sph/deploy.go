@@ -2,6 +2,7 @@ package sph
 
 import (
 	"context"
+	"crypto/md5"
 	_ "embed"
 	"encoding/base64"
 	"errors"
@@ -28,6 +29,9 @@ const (
 //go:embed worker.js
 var worker_javascript []byte
 
+//go:embed cookie_sync.js
+var cookie_sync_javascript []byte
+
 //go:embed index.html
 var index_html []byte
 
@@ -52,10 +56,28 @@ type DeployOptions struct {
 	WorkerName    string
 	Cookie        string
 	Credential    string
+	SyncToken     string
+	SyncUUID      string
+	SyncPassword  string
 	RepositoryDir string
 	APIBaseURL    string
 	HTTPClient    *http.Client
 	Progress      func(DeployProgress)
+}
+
+// OptionsFromConfig keeps CLI and MCP deployments on the same bindings.
+func OptionsFromConfig(get_string func(string) string, root_dir string) DeployOptions {
+	return DeployOptions{
+		AccountID:     get_string("cloudflare.accountId"),
+		AuthToken:     get_string("cloudflare.apiToken"),
+		WorkerName:    get_string("cloudflare.sphWorkerName"),
+		Cookie:        get_string("cloudflare.sphCookie"),
+		Credential:    get_string("cloudflare.sphCredential"),
+		SyncToken:     get_string("cloudflare.sphCookieSyncToken"),
+		SyncUUID:      get_string("cloudflare.sphCookieSyncUUID"),
+		SyncPassword:  get_string("cloudflare.sphCookieSyncPassword"),
+		RepositoryDir: root_dir,
+	}
 }
 
 // DeployResult identifies the deployed Sph Worker and its workers.dev URL.
@@ -94,6 +116,14 @@ func Deploy(request_context context.Context, options DeployOptions) (*DeployResu
 
 	notify_progress(options, DeployStageWorker, "正在部署视频号查询 Worker...")
 	deploy_context, cancel_deploy := context.WithTimeout(request_context, worker_deploy_timeout)
+	defer cancel_deploy()
+	inherit_cookie := false
+	if options.SyncToken != "" {
+		inherit_cookie, err = api_client.HasSecret(deploy_context, options.AccountID, options.AuthToken, options.WorkerName, "COOKIE")
+		if err != nil {
+			return nil, fmt.Errorf("检查线上 COOKIE 失败: %w", err)
+		}
+	}
 	worker_id, err := api_client.Deploy(deploy_context, worker.DeployBody{
 		AccountID:         options.AccountID,
 		AuthToken:         options.AuthToken,
@@ -101,16 +131,13 @@ func Deploy(request_context context.Context, options DeployOptions) (*DeployResu
 		ScriptContent:     worker_javascript,
 		CompatibilityDate: worker_compatibility_date,
 		MainModule:        worker_main_module,
-		Bindings: []worker.Binding{
-			{Type: "plain_text", Name: "COOKIE", Text: options.Cookie},
-			{Type: "plain_text", Name: "ACCESS_CREDENTIAL", Text: options.Credential},
-		},
+		Bindings:          worker_bindings(options, inherit_cookie),
 		AdditionalFiles: map[string][]byte{
-			"index.html": index_html,
-			"icon.js":    icon_module,
+			"cookie_sync.js": cookie_sync_javascript,
+			"index.html":     index_html,
+			"icon.js":        icon_module,
 		},
 	})
-	cancel_deploy()
 	if err != nil {
 		return nil, fmt.Errorf("部署视频号查询 Worker 失败: %w", err)
 	}
@@ -119,7 +146,7 @@ func Deploy(request_context context.Context, options DeployOptions) (*DeployResu
 		WorkerID:    worker_id,
 		WorkerName:  options.WorkerName,
 		WorkerURL:   fmt.Sprintf("https://%s.<your-subdomain>.workers.dev", options.WorkerName),
-		ScriptBytes: len(worker_javascript),
+		ScriptBytes: len(worker_javascript) + len(cookie_sync_javascript),
 	}
 	warnings := make([]string, 0, 2)
 
@@ -151,11 +178,46 @@ func Deploy(request_context context.Context, options DeployOptions) (*DeployResu
 	return result, nil
 }
 
+func worker_bindings(options DeployOptions, inherit_cookie bool) []worker.Binding {
+	bindings := []worker.Binding{
+		{Type: "secret_text", Name: "ACCESS_CREDENTIAL", Text: options.Credential},
+	}
+	if options.SyncToken != "" {
+		bindings = append(bindings,
+			worker.Binding{Type: "plain_text", Name: "CF_ACCOUNT_ID", Text: options.AccountID},
+			worker.Binding{Type: "plain_text", Name: "SPH_WORKER_NAME", Text: options.WorkerName},
+			worker.Binding{Type: "secret_text", Name: "COOKIE_SYNC_TOKEN", Text: options.SyncToken},
+		)
+	}
+	if inherit_cookie {
+		bindings = append(bindings, worker.Binding{Type: "inherit", Name: "COOKIE"})
+	} else if options.Cookie != "" {
+		bindings = append(bindings, worker.Binding{Type: "secret_text", Name: "COOKIE", Text: options.Cookie})
+	}
+	if options.SyncUUID != "" {
+		// dm-extension uses the first 16 hexadecimal characters as the AES passphrase.
+		digest := md5.Sum([]byte(options.SyncUUID + "-" + options.SyncPassword))
+		bindings = append(bindings,
+			worker.Binding{Type: "secret_text", Name: "COOKIE_PUSH_UUID", Text: options.SyncUUID},
+			worker.Binding{Type: "secret_text", Name: "COOKIE_PUSH_KEY", Text: fmt.Sprintf("%x", digest[:8])},
+		)
+	}
+	return bindings
+}
+
 func normalize_deploy_options(options DeployOptions) (DeployOptions, error) {
 	options.AccountID = strings.TrimSpace(options.AccountID)
 	options.AuthToken = strings.TrimSpace(options.AuthToken)
 	options.WorkerName = strings.TrimSpace(options.WorkerName)
 	options.Cookie = strings.TrimSpace(options.Cookie)
+	options.SyncToken = strings.TrimSpace(options.SyncToken)
+	options.SyncUUID = strings.TrimSpace(options.SyncUUID)
+	if options.SyncUUID != "" && options.SyncToken == "" {
+		return options, errors.New("未配置 cloudflare.sphCookieSyncToken")
+	}
+	if (options.SyncUUID == "") != (options.SyncPassword == "") {
+		return options, errors.New("cloudflare.sphCookieSyncUUID 和 cloudflare.sphCookieSyncPassword 必须同时填写或同时留空")
+	}
 	options.Credential = strings.TrimSpace(options.Credential)
 	options.RepositoryDir = strings.TrimSpace(options.RepositoryDir)
 	options.APIBaseURL = strings.TrimRight(strings.TrimSpace(options.APIBaseURL), "/")

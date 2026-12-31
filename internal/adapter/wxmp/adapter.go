@@ -1,6 +1,7 @@
 package wxmpadapter
 
 import (
+	"context"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -48,6 +49,10 @@ func NewOfficialAccountAdapter() *OfficialAccountAdapter {
 func (a *OfficialAccountAdapter) PlatformID() string { return PlatformID }
 
 func (a *OfficialAccountAdapter) Fetch(raw_url string) (any, error) {
+	return a.FetchWithProgressContext(context.Background(), raw_url, adapter.FetchOptions{})
+}
+
+func (a *OfficialAccountAdapter) FetchWithProgressContext(ctx context.Context, raw_url string, options adapter.FetchOptions) (any, error) {
 	raw_url = strings.TrimSpace(raw_url)
 	if raw_url == "" {
 		return nil, errors.New("wxmp url is empty")
@@ -58,7 +63,17 @@ func (a *OfficialAccountAdapter) Fetch(raw_url string) (any, error) {
 	if client == nil {
 		return nil, errors.New("wxmp scraper client is nil")
 	}
-	return client.FetchArticle(raw_url)
+	data, err := client.FetchArticleContext(ctx, raw_url, options.ForceRefresh)
+	// Failed jobs stop before the service collects cache entries for the UI.
+	if options.ArtifactHandler != nil && (err != nil || data.UserName == "") {
+		entries, _ := a.FetchCacheEntries(raw_url, data)
+		for i := range entries {
+			options.ArtifactHandler(adapter.FetchArtifact{
+				Stage: adapter.FetchArtifactStageCacheEntry, CacheEntry: &entries[i],
+			})
+		}
+	}
+	return data, err
 }
 
 // FetchBizMsgList fetches one official account's message list through the

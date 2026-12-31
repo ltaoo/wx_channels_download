@@ -1,0 +1,203 @@
+{
+  "id": "wecom_message_download",
+  "name": "企微新消息自动下载",
+  "start_node": "start",
+  "triggers": [
+    {
+      "id": "wecom-message",
+      "type": "Webhook",
+      "name": "企微新消息",
+      "active": true,
+      "timeout_sec": 600
+    }
+  ],
+  "context_schema": [
+    {
+      "key": "event",
+      "type": "object",
+      "required": true
+    }
+  ],
+  "nodes": {
+    "start": {
+      "type": "StartNode",
+      "name": "接收企微新消息",
+      "config": {},
+      "next_node_ids": [
+        "parse"
+      ],
+      "position": {
+        "x": 0,
+        "y": 0
+      }
+    },
+    "parse": {
+      "type": "JSCodeNode",
+      "name": "识别分享卡片与文本链接",
+      "config": {
+        "code": "(function () {\n  var msg = input.event.data;\n  if (!msg || msg.mine === true) return {urls: []};\n  if (msg.export_id != null) {\n    if (typeof msg.export_id !== 'string' || !/^export\\/[A-Za-z0-9_+/-]+=*$/.test(msg.export_id)) throw new Error('视频号卡片缺少有效的 export_id');\n    return {eid: msg.export_id};\n  }\n  if (msg.article_url != null || msg.picture_post) {\n    var url = typeof msg.article_url === 'string' ? msg.article_url.trim().replace(/&amp;/g, '&').split('#')[0] : '';\n    if (!/^https:\\/\\/mp\\.weixin\\.qq\\.com\\/s(?:\\/[A-Za-z0-9_-]+(?:\\?[^\\s]*)?|\\?[^\\s]+)$/.test(url) || /[?&](?:key|pass_ticket|uin|sessionid|authkey)=/i.test(url)) throw new Error('公众号或贴图卡片的 article_url 无效或包含登录信息');\n    if (url.indexOf('/s?') >= 0 && (!/[?&]__biz=[^&]+/.test(url) || !/[?&]mid=\\d+(?:&|$)/.test(url))) throw new Error('公众号长链接缺少 __biz 或 mid');\n    return {urls: [url]};\n  }\n  if (msg.cover_url || msg.author || typeof msg.text !== 'string') return {urls: []};\n  var links = msg.text.match(/https?:\\/\\/[a-z0-9._~:/?#\\[\\]@!$&'()*+,;=%-]+/gi) || [];\n  var urls = [];\n  for (var i = 0; i < links.length; i++) {\n    var link = links[i].replace(/^https?:\\/\\//i, 'https://').split('#')[0].replace(/[.,!?;:)\\]'\"]+$/, '');\n    var path = link.split('?')[0];\n    var douyin = /^https:\\/\\/v\\.douyin\\.com\\/[\\w-]+\\/?$/i.test(path) || /^https:\\/\\/(?:www\\.|m\\.)?(?:ies)?douyin\\.com\\/(?:video|note|slides|share\\/(?:video|slides))\\/\\d+\\/?$/i.test(path);\n    var xhs = /^https:\\/\\/(?:www\\.)?xhslink\\.(?:com|cn)\\/(?:[\\w-]+\\/)*[\\w-]+\\/?$/i.test(path) || /^https:\\/\\/(?:www\\.|m\\.)?xiaohongshu\\.com\\/(?:explore|discovery\\/item|user\\/profile\\/[\\w-]+)\\/[\\w-]+\\/?$/i.test(path);\n    if ((douyin || xhs) && urls.indexOf(link) < 0) urls.push(link);\n  }\n  return {urls: urls};\n})()",
+        "output_key": "message"
+      },
+      "next_node_ids": [
+        "route"
+      ],
+      "position": {
+        "x": 310,
+        "y": 0
+      }
+    },
+    "route": {
+      "type": "GatewayNode",
+      "name": "按作品标识选择下载器",
+      "config": {
+        "gateway_type": "Exclusive",
+        "condition_language": "js",
+        "rules": [
+          {
+            "condition": "!!output.parse.message.eid",
+            "target_id": "channels"
+          },
+          {
+            "condition": "output.parse.message.urls.length > 0",
+            "target_id": "links"
+          },
+          {
+            "condition": "true",
+            "target_id": "end"
+          }
+        ]
+      },
+      "next_node_ids": [
+        "channels",
+        "links",
+        "end"
+      ],
+      "position": {
+        "x": 620,
+        "y": 0
+      }
+    },
+    "channels": {
+      "type": "ServiceNode",
+      "name": "通过作品 ID 下载视频号",
+      "config": {
+        "tool_name": "download_wxchannels_video",
+        "arguments": {
+          "eid": "{{output.parse.message.eid}}",
+          "existing_action": "skip"
+        },
+        "output_key": "task",
+        "timeout_seconds": 310
+      },
+      "next_node_ids": [
+        "end"
+      ],
+      "position": {
+        "x": 940,
+        "y": -200
+      }
+    },
+    "links": {
+      "type": "LoopNode",
+      "name": "下载公众号、贴图、抖音和小红书",
+      "config": {
+        "items": "{{output.parse.message.urls}}",
+        "workflow": {
+          "id": "wecom_link_download",
+          "name": "下载分享链接",
+          "start_node": "start",
+          "context_schema": [
+            {
+              "key": "item",
+              "type": "string",
+              "required": true
+            },
+            {
+              "key": "index",
+              "type": "number",
+              "required": true
+            }
+          ],
+          "nodes": {
+            "start": {
+              "type": "StartNode",
+              "name": "作品链接",
+              "config": {},
+              "next_node_ids": [
+                "download"
+              ],
+              "position": {
+                "x": 0,
+                "y": 0
+              }
+            },
+            "download": {
+              "type": "ServiceNode",
+              "name": "解析作品并启动下载",
+              "config": {
+                "tool_name": "download_content",
+                "arguments": {
+                  "url": "{{input.item}}",
+                  "existing_action": "skip"
+                },
+                "output_key": "task",
+                "timeout_seconds": 310
+              },
+              "next_node_ids": [
+                "end"
+              ],
+              "position": {
+                "x": 320,
+                "y": 0
+              }
+            },
+            "end": {
+              "type": "EndNode",
+              "name": "处理完成",
+              "config": {},
+              "next_node_ids": [],
+              "position": {
+                "x": 640,
+                "y": 0
+              }
+            }
+          }
+        },
+        "continue_on_error": true,
+        "output_key": "results"
+      },
+      "next_node_ids": [
+        "check"
+      ],
+      "position": {
+        "x": 940,
+        "y": 200
+      }
+    },
+    "check": {
+      "type": "JSCodeNode",
+      "name": "检查每条链接的下载提交结果",
+      "config": {
+        "code": "(function () {\n  var results = output.links.results;\n  var failed = results.filter(function (item) { return item.error; });\n  if (failed.length) throw new Error(failed.length + ' 条链接下载提交失败，首个错误为 ' + failed[0].error);\n  return results.length;\n})()",
+        "output_key": "processed"
+      },
+      "next_node_ids": [
+        "end"
+      ],
+      "position": {
+        "x": 1250,
+        "y": 200
+      }
+    },
+    "end": {
+      "type": "EndNode",
+      "name": "消息处理完成",
+      "config": {},
+      "next_node_ids": [],
+      "position": {
+        "x": 1560,
+        "y": 0
+      }
+    }
+  }
+}

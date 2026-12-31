@@ -1,0 +1,45 @@
+{
+  "post": {
+    "tags": ["下载任务"],
+    "summary": "挂载已有文件到下载记录",
+    "description": "文件必须已经存在于服务端，位于全局下载目录、任务配置下载目录或任务已有资源目录内；相对路径按全局下载目录解析。校验解析符号链接后的真实路径，拒绝目录、空文件和越界路径。不上传、下载、移动或覆盖文件。使用一个事务创建已完成的文件资源、可选来源端点与内容资产关联；任务没有关联内容时仅保存任务资源。相同任务、目录和文件名重复请求返回同一个资源；已有未完成资源或大小不一致时拒绝。role=cover 时校验图片格式，同时更新下载记录及关联内容的本地封面地址；其他角色不改变封面、任务状态或标题。提交后推送任务更新消息。",
+    "requestBody": {
+      "required": true,
+      "content": {
+        "application/json": {
+          "schema": {
+            "type": "object",
+            "required": ["task_id", "file_path"],
+            "properties": {
+              "task_id": { "type": "integer", "minimum": 1 },
+              "file_path": { "type": "string", "minLength": 1, "description": "服务端已有文件的绝对路径或相对于全局下载目录的路径。" },
+              "role": { "type": "string", "pattern": "^[a-z][a-z0-9_]{0,63}$", "default": "attachment", "description": "资产用途，例如 cover、audio_variant、subtitle、transcript、attachment。支持其他符合格式的角色。媒体类型根据文件内容及扩展名推断。" },
+              "asset_key": { "type": "string", "maxLength": 512, "description": "同一内容内该角色的稳定标识。默认使用文件名，cover 默认使用 cover。可用 zh-CN、en 等区分字幕。" },
+              "source_url": { "type": "string", "description": "可选的原始 HTTP/HTTPS 下载地址，用于保存来源端点，不会发起下载。" },
+              "expected_cover_url": { "type": "string", "description": "仅 cover 生效。若提供，必须等于下载记录当前 cover_url；不一致时整个事务失败，防止覆盖下载期间已变更的封面。" }
+            }
+          },
+          "examples": {
+            "cover": { "summary": "挂载封面并更新展示地址", "value": { "task_id": 42, "file_path": "video_cover.jpg", "role": "cover", "source_url": "https://example.com/cover.jpg" } },
+            "audio": { "summary": "挂载音频", "value": { "task_id": 42, "file_path": "video_audio.m4a", "role": "audio_variant", "asset_key": "original" } },
+            "subtitle": { "summary": "挂载中文字幕", "value": { "task_id": 42, "file_path": "video_zh.vtt", "role": "subtitle", "asset_key": "zh-CN" } }
+          }
+        }
+      }
+    },
+    "responses": {
+      "200": {
+        "description": "统一业务响应：成功 code=0，created 表示是否新增下载资源；参数非法、文件不存在或越界、封面已变更、已有资源不一致时 code=400，msg 为原因。失败时数据库事务回滚，磁盘文件保留。",
+        "content": {
+          "application/json": {
+            "examples": {
+              "success": { "value": { "code": 0, "msg": "成功", "data": { "task_id": 42, "resource_id": 73, "file_path": "/downloads/video_cover.jpg", "file_url": "/api/file?path=%2Fdownloads%2Fvideo_cover.jpg", "created": true } } },
+              "retry": { "value": { "code": 0, "msg": "成功", "data": { "task_id": 42, "resource_id": 73, "file_path": "/downloads/video_cover.jpg", "file_url": "/api/file?path=%2Fdownloads%2Fvideo_cover.jpg", "created": false } } },
+              "stale_cover": { "value": { "code": 400, "msg": "封面已变更，请刷新下载记录后重试" } }
+            }
+          }
+        }
+      }
+    }
+  }
+}

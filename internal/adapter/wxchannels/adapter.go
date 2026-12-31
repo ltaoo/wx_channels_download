@@ -1,6 +1,7 @@
 package wxchannelsadapter
 
 import (
+	"context"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -162,6 +163,70 @@ func (a *ChannelsAdapter) FetchChannelsFeedShareUrl(
 	return client.FetchChannelsFeedShareUrl(oid)
 }
 
+// FetchLiveProfile fetches a live profile through the active browser-backed
+// runtime's joinLive API.
+func (a *ChannelsAdapter) FetchLiveProfile(
+	oid string,
+	nid string,
+	live_id string,
+) (json.RawMessage, error) {
+	client, err := a.wxchannels_client()
+	if err != nil {
+		return nil, err
+	}
+	return client.FetchLiveProfile(oid, nid, live_id)
+}
+
+// FetchChannelsInteractionedFeedList fetches the user's liked or favorited feed
+// list through the active browser-backed runtime.
+func (a *ChannelsAdapter) FetchChannelsInteractionedFeedList(
+	flag string,
+	next_marker string,
+) (json.RawMessage, error) {
+	client, err := a.wxchannels_client()
+	if err != nil {
+		return nil, err
+	}
+	return client.FetchChannelsInteractionedFeedList(flag, next_marker)
+}
+
+// FetchChannelsFollowList fetches the user's following list through the active
+// browser-backed runtime.
+func (a *ChannelsAdapter) FetchChannelsFollowList(
+	next_marker string,
+) (json.RawMessage, error) {
+	client, err := a.wxchannels_client()
+	if err != nil {
+		return nil, err
+	}
+	return client.FetchChannelsFollowList(next_marker)
+}
+
+// FetchChannelsPlayHistory fetches the user's watch history through the active
+// browser-backed runtime.
+func (a *ChannelsAdapter) FetchChannelsPlayHistory(
+	next_marker string,
+) (json.RawMessage, error) {
+	client, err := a.wxchannels_client()
+	if err != nil {
+		return nil, err
+	}
+	return client.FetchChannelsPlayHistory(next_marker)
+}
+
+// PageAvailable reports whether a Channels page is connected. It is false when
+// the runtime is not initialized, matching a disconnected page.
+func (a *ChannelsAdapter) PageAvailable() bool {
+	client, err := a.wxchannels_client()
+	return err == nil && client.Available()
+}
+
+// DecryptVideoInPlace decrypts a local encrypted video without a page
+// connection: the HTTP decrypt route never needed the runtime either.
+func (a *ChannelsAdapter) DecryptVideoInPlace(file_path string, key uint64) error {
+	return wxchannels.DecryptFileInPlace(file_path, key)
+}
+
 func (a *ChannelsAdapter) wxchannels_client() (*wxchannels.Client, error) {
 	if a == nil {
 		return nil, errors.New("wxchannels adapter is not initialized")
@@ -238,6 +303,18 @@ func (a *ChannelsAdapter) register(d *adapter.AdapterOptions) error {
 	}
 	r := NewWebsocketRoutes(refresh_interval, d.Cookies, sph_cookie)
 	bind_platform_status_events(r, d.Bus)
+	if d.Config != nil {
+		if token := strings.TrimSpace(d.Config.GetString("cloudflare.sphFindRSSToken")); token != "" {
+			ctx, cancel := context.WithCancel(context.Background())
+			r.cancel_token_pull = cancel
+			go r.client.SyncYuanbaoToken(ctx, token, func(err error) {
+				if err != nil && d.Logger != nil {
+					d.Logger.Warn().Err(err).Msg("FindRSS 元宝登录态同步失败")
+				}
+				publish_wxchannels_sph_status(r, d.Bus)
+			})
+		}
+	}
 	if d.Routes != nil {
 		r.RegisterRoutes(d.Routes)
 	}
@@ -392,6 +469,7 @@ func new_interceptor_config(c *config.Config) wxchannels.InterceptorConfig {
 		GlobalScriptPath:      c.GlobalScriptPath,
 		InjectContentScript:   c.ContentScriptContent,
 		FrontendVariables: map[string]any{
+			"serverMode":                 c.ServerMode,
 			"apiHost":                    config.APIClientHost(api_bind_hostname, api_port),
 			"apiOrigin":                  config.APIClientOrigin(api_protocol, api_bind_hostname, api_port),
 			"apiProtocol":                api_protocol,
@@ -418,6 +496,13 @@ func (a *ChannelsAdapter) config_bool(key string) bool {
 		return false
 	}
 	return runtime_config.GetBool(key)
+}
+
+// config_download_cover reports whether the cover should be stored alongside the
+// main resource. The current channels key and the legacy download key are both
+// honoured; either one enables it.
+func (a *ChannelsAdapter) config_download_cover() bool {
+	return a.config_bool("channels.download.cover") || a.config_bool("download.cover")
 }
 
 func (a *ChannelsAdapter) config_string(key string) string {

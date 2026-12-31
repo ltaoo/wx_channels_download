@@ -1,6 +1,7 @@
 // Sph Cloudflare Worker — fetch_video_profile_with_share_url
 // Corresponds to fetch_video_profile.go
 
+import { updateCookies } from "./cookie_sync.js";
 import indexHtml from "./index.html";
 import iconBase64 from "./icon.js";
 
@@ -43,6 +44,12 @@ export default {
       return new Response(indexHtml, {
         headers: { "Content-Type": "text/html; charset=utf-8" },
       });
+    }
+
+    if (url.pathname === "/api/cookies/update") {
+      if (request.method !== "POST") return new Response(null, { status: 405, headers: { Allow: "POST" } });
+      const { status, ...result } = await updateCookies(request, env, new URL(PARSE_URL));
+      return Response.json(result, { status, headers: { ...corsHeaders(), "Cache-Control": "no-store" } });
     }
 
     // POST /api/fetch_video_profile
@@ -194,6 +201,7 @@ async function parseShareUrl(shareUrl, cookie) {
   const resp = await fetch(PARSE_URL, {
     method: "POST",
     headers: { ...PARSE_HEADERS, cookie },
+    redirect: "manual",
     body: payload,
   });
   if (!resp.ok) {
@@ -415,6 +423,7 @@ async function handleFetchVideoProfile(request, env) {
         }
       );
     }
+    if (!env.COOKIE) return authErrorResponse(new URL(request.url), 503, "请同步有效的元宝 hy_token");
     const result = await fetchVideoProfile(shareUrl, env.COOKIE);
     return new Response(JSON.stringify(result), {
       status: 200,

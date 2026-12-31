@@ -1,4 +1,4 @@
-// Package instagram fetches Instagram posts and account profiles from embedded page data.
+// Package instagram fetches Instagram post details and account profiles.
 package instagram
 
 import (
@@ -72,7 +72,15 @@ func (c *Client) FetchContext(fetch_context context.Context, raw_url string) (*F
 	if err != nil {
 		return nil, err
 	}
-	return ParseFetchResult(page_url, page_html)
+	result, parse_err := ParseFetchResult(page_url, page_html)
+	if parse_err == nil {
+		return result, nil
+	}
+	result, err = c.FetchDetailsContext(fetch_context, raw_url)
+	if err != nil {
+		return nil, fmt.Errorf("%v; fetch details: %w", parse_err, err)
+	}
+	return result, nil
 }
 
 // FetchAccount accepts a username or Instagram profile URL.
@@ -119,13 +127,27 @@ func (c *Client) fetch_page(fetch_context context.Context, page_url string) (str
 		"Sec-Fetch-User":            {"?1"},
 		"Upgrade-Insecure-Requests": {"1"},
 	}
+	return c.fetch_request(request)
+}
+
+func (c *Client) fetch_request(request *http.Request) (string, error) {
+	if c == nil || c.http_client == nil {
+		return "", fmt.Errorf("instagram: client is closed")
+	}
 	if c.cookie_reader != nil {
-		cookie_header, err := c.cookie_reader.HeaderForURL(page_url)
+		cookie_header, err := c.cookie_reader.HeaderForURL(request.URL.String())
 		if err != nil && !errors.Is(err, cookies.ErrCookieNotFound) {
 			return "", fmt.Errorf("instagram: read cookies: %w", err)
 		}
 		if cookie_header != "" {
 			request.Header.Set("Cookie", cookie_header)
+			if request.Method == http.MethodPost || strings.HasPrefix(request.URL.Path, "/api/") {
+				for _, cookie := range request.Cookies() {
+					if cookie.Name == "csrftoken" {
+						request.Header.Set("X-CSRFToken", cookie.Value)
+					}
+				}
+			}
 		}
 	}
 	response, err := c.http_client.Do(request)
