@@ -3513,6 +3513,8 @@ func build_resource_tree(resources []ResourceDetail) *ResourceTreeNode {
 // ---------------------------------------------------------------------------
 
 // TaskProgressPercent calculates the completion percentage of a download task.
+// Only a finished status yields 100: once every byte is transferred, the output
+// still has to be postprocessed and renamed before clients can use it.
 func TaskProgressPercent(downloaded, total int64, status int) float64 {
 	if status == model.TaskStatusFinished {
 		return 100
@@ -3521,10 +3523,7 @@ func TaskProgressPercent(downloaded, total int64, status int) float64 {
 		return 0
 	}
 	percent := float64(downloaded) * 100 / float64(total)
-	if percent >= 100 {
-		return 100
-	}
-	return math.Round(percent*100) / 100
+	return math.Min(math.Round(percent*100)/100, 99.99)
 }
 
 // MapResourceTaskStatus maps a download resource status to a task status.
